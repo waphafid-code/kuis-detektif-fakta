@@ -57,7 +57,7 @@ function _poisonedKeys() {
             const modId = normalizeModuleId(r.moduleId, r.id, r.date);
             set.add(`${(r.name || '').toLowerCase().trim()}|${(r.class || '').replace(/\s+/g, '').toUpperCase()}|${modId}`);
         });
-    } catch (e) {}
+    } catch (e) { }
     if (set.size) _poisonKeyCache = set;
     return set;
 }
@@ -113,7 +113,7 @@ function mergeRecordsList(existingList, incomingList) {
         const normName = (r.name || r.student_name || '').toLowerCase().trim();
         return `${normName}|${normCls}|${modId}`;
     };
-    
+
     (existingList || []).forEach(r => {
         if (r && (r.name || r.student_name) && !isPoisonedRemedialRecord(r)) {
             const modId = normalizeModuleId(r.moduleId || r.module_id, r.id, r.date || r.quiz_date);
@@ -229,7 +229,7 @@ function markDeletedAt(keys, atMs) {
         const t = Number(atMs) || Date.now();
         (Array.isArray(keys) ? keys : [keys]).forEach(k => { if (k && !(m[k] >= t)) m[k] = t; });
         localStorage.setItem(DELETED_AT_KEY, JSON.stringify(m));
-    } catch (e) {}
+    } catch (e) { }
 }
 window.getDeletedAtMap = getDeletedAtMap;
 window.markDeletedAt = markDeletedAt;
@@ -242,7 +242,7 @@ function filterDeletedRecords(list) {
         if (Array.isArray(rawDel)) {
             deletedKeys = new Set(rawDel);
         }
-    } catch(e) {}
+    } catch (e) { }
     if (!deletedKeys.size) return list;
     if (deletedKeys.has('__ALL__')) return [];
 
@@ -384,7 +384,7 @@ function safeLocalStorageSet(key, value) {
                         localStorage.removeItem(k);
                     }
                 }
-            } catch (cleanErr) {}
+            } catch (cleanErr) { }
 
             try {
                 if (isMainRecordsKey && typeof compactRecordsForStorage === 'function') {
@@ -430,7 +430,7 @@ function safeLocalStorageSet(key, value) {
                     localStorage.removeItem('quizmaster_emergency_backup_records');
                     localStorage.setItem(key, value);
                     return true;
-                } catch (e3) {}
+                } catch (e3) { }
             }
         }
         if (typeof window !== 'undefined') {
@@ -468,16 +468,16 @@ function loadRecords() {
         const baseline = getCleanOfficialBaseline();
         const demoBaseline = getCleanDemoBaseline();
         const combinedBaseline = mergeRecordsList(baseline, demoBaseline);
-        
+
         let saved = [];
         try {
             saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-        } catch(e) {}
-        
+        } catch (e) { }
+
         let emergency = [];
         try {
             emergency = JSON.parse(localStorage.getItem('quizmaster_emergency_backup_records') || '[]');
-        } catch(e) {}
+        } catch (e) { }
 
         saved = purgeFakeJkiRecords(saved);
         emergency = purgeFakeJkiRecords(emergency);
@@ -515,7 +515,7 @@ function restoreOfficialPdfRecords() {
         let currentSaved = [];
         try {
             currentSaved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-        } catch(e) {}
+        } catch (e) { }
         const merged = mergeRecordsList(clean, currentSaved);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         localStorage.removeItem('detektif_fakta_records');
@@ -543,7 +543,7 @@ async function saveRecord(record) {
     record.total = Math.max(1, totalQ);
     const correctCount = Number(record.correct) || 0;
     record.correct = Math.max(0, Math.min(record.total, correctCount));
-    
+
     let numericScore = Number(record.score);
     if (isNaN(numericScore) || numericScore < 0) numericScore = 0;
     if (numericScore > 100) numericScore = 100;
@@ -580,7 +580,7 @@ async function saveRecord(record) {
         emergencyList.push({ ...compactRecord, savedAt: Date.now() });
         while (emergencyList.length > 150) emergencyList.shift();
         safeLocalStorageSet('quizmaster_emergency_backup_records', JSON.stringify(emergencyList));
-    } catch(e) {}
+    } catch (e) { }
 
     // 🛡️ UN-TOMBSTONE: Bersihkan kunci penghapusan siswa ini karena telah mengirimkan nilai baru resmi
     try {
@@ -593,7 +593,7 @@ async function saveRecord(record) {
         let delList = [];
         try {
             delList = JSON.parse(localStorage.getItem('quizmaster_deleted_records') || '[]');
-        } catch(e) {
+        } catch (e) {
             delList = [];
         }
         if (Array.isArray(delList) && delList.length > 0) {
@@ -606,7 +606,7 @@ async function saveRecord(record) {
         const dbUrl = (cfgFb && cfgFb.databaseURL) ? cfgFb.databaseURL.replace(/\/$/, '') : 'https://kuis-informatika-c8781-default-rtdb.firebaseio.com';
         const safeKey = `del_${encodeURIComponent(normName).replace(/[^a-zA-Z0-9]/g, '_')}_${encodeURIComponent(normCls).replace(/[^a-zA-Z0-9]/g, '_')}_${encodeURIComponent(curMod).replace(/[^a-zA-Z0-9]/g, '_')}`;
         const safeKeyAll = `del_${encodeURIComponent(normName).replace(/[^a-zA-Z0-9]/g, '_')}_${encodeURIComponent(normCls).replace(/[^a-zA-Z0-9]/g, '_')}_all`;
-    } catch(e) {}
+    } catch (e) { }
 
     const currentRecords = loadRecords();
     const merged = mergeRecordsList(currentRecords, [compactRecord]);
@@ -617,20 +617,20 @@ async function saveRecord(record) {
     if (typeof queueRecordForSync === 'function') {
         try {
             queueRecordForSync(compactRecord, { syncedFb: false, syncedSb: false });
-        } catch (e) {}
+        } catch (e) { }
     }
 
     // Broadcast event lokal untuk real-time sinkronisasi dasbor guru
     try {
         window.dispatchEvent(new CustomEvent('quizmaster_new_record', { detail: record }));
-    } catch(e) {}
+    } catch (e) { }
 
     let savedToFirebase = false;
     let savedToSupabase = false;
 
     const cfg = (typeof getSupabaseConfig === 'function') ? getSupabaseConfig() : { url: DEFAULT_SUPABASE_URL, key: DEFAULT_SUPABASE_ANON_KEY, table: 'quiz_results' };
     const tableName = cfg.table || 'quiz_results';
-    
+
     // Gunakan payload resmi yang 100% sesuai skema Supabase (tanpa kolom top-level invalid)
     const rowPayload = (typeof buildCloudRowPayload === 'function')
         ? buildCloudRowPayload(compactRecord, proofCode)
@@ -746,6 +746,9 @@ async function saveRecord(record) {
     } else if ((!savedToSupabase || !savedToFirebase) && typeof queueRecordForSync === 'function') {
         queueRecordForSync(compactRecord, { syncedFb: savedToFirebase, syncedSb: savedToSupabase });
     }
+    if (savedToFirebase && savedToSupabase && typeof recordCloudSyncSuccess === 'function') {
+        recordCloudSyncSuccess(compactRecord);
+    }
 
     // 4. Cadangan ke server Node.js lokal (hanya jika dev server lokal berjalan)
     if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
@@ -754,8 +757,8 @@ async function saveRecord(record) {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(record)
-            }).catch(() => {});
-        } catch (err) {}
+            }).catch(() => { });
+        } catch (err) { }
     }
 
     return {
@@ -838,7 +841,7 @@ async function _commitQuizTimerValue(val) {
             },
             body: JSON.stringify({ timer_seconds: val })
         });
-    } catch (e) {}
+    } catch (e) { }
 }
 
 async function saveTimerSetting() {
@@ -998,7 +1001,7 @@ async function checkBackendStatus() {
                 syncWithBackend(false);
                 return;
             }
-        } catch (e) {}
+        } catch (e) { }
     }
 
     // 2. Cek Koneksi ke Server MySQL Lokal (opsional jika aktif)
@@ -1013,7 +1016,7 @@ async function checkBackendStatus() {
                 return;
             }
         }
-    } catch (e) {}
+    } catch (e) { }
 
     // 2b. Cek Koneksi ke Google Firebase Realtime Database 24 Jam
     if (typeof testFirebaseConnection === 'function') {
@@ -1025,7 +1028,7 @@ async function checkBackendStatus() {
                 syncWithBackend(false);
                 return;
             }
-        } catch(e) {}
+        } catch (e) { }
     }
 
     // 3. Cadangan Offline (LocalStorage) dengan tombol aksi Supabase
@@ -1112,8 +1115,8 @@ function applyCloudSharedStateToLocal(state) {
             localStorage.setItem('quizmaster_visible_exam_modules', JSON.stringify(state.visibleExamModules));
         }
 
-        const lockedMode = (state.activeExamModuleMode !== undefined) 
-            ? state.activeExamModuleMode 
+        const lockedMode = (state.activeExamModuleMode !== undefined)
+            ? state.activeExamModuleMode
             : (localStorage.getItem('quizmaster_active_exam_module_mode') || 'all');
         if (state.activeExamModuleMode !== undefined) {
             localStorage.setItem('quizmaster_active_exam_module_mode', state.activeExamModuleMode);
@@ -1138,7 +1141,7 @@ function applyCloudSharedStateToLocal(state) {
         }
 
         const inQuiz = (typeof isQuizActive === 'function' && isQuizActive()) ||
-                       (document.getElementById('screen-quiz') && document.getElementById('screen-quiz').classList.contains('active'));
+            (document.getElementById('screen-quiz') && document.getElementById('screen-quiz').classList.contains('active'));
         if (!inQuiz) {
             if (window.QuizManager) {
                 const curActive = window.QuizManager.getActiveModuleId();
@@ -1169,16 +1172,16 @@ function applyCloudSharedStateToLocal(state) {
             try {
                 const existingLocks = (typeof loadLocalCheatLocks === 'function') ? loadLocalCheatLocks() : {};
                 localStorage.setItem('quizmaster_cloud_cheat_locks', JSON.stringify({ ...existingLocks, ...state.cheatLockRequests }));
-            } catch (e) {}
+            } catch (e) { }
         }
         if (state.teacherApprovals && typeof state.teacherApprovals === 'object') {
             try {
                 const existingApprovals = (typeof loadLocalTeacherApprovals === 'function') ? loadLocalTeacherApprovals() : {};
                 localStorage.setItem('quizmaster_cloud_teacher_approvals', JSON.stringify({ ...existingApprovals, ...state.teacherApprovals }));
-            } catch (e) {}
+            } catch (e) { }
         }
         if (typeof window.onCloudApprovalsUpdated === 'function') {
-            try { window.onCloudApprovalsUpdated(); } catch (e) {}
+            try { window.onCloudApprovalsUpdated(); } catch (e) { }
         }
 
         // 4c. Sinkronisasi Pengaturan Anti-Joki (Token Ujian)
@@ -1200,9 +1203,9 @@ function applyCloudSharedStateToLocal(state) {
                 if (state.deletedAt && typeof state.deletedAt === 'object') {
                     Object.keys(state.deletedAt).forEach(k => markDeletedAt(k, state.deletedAt[k]));
                 }
-            } catch(e) {}
+            } catch (e) { }
         }
-    } catch(e) {
+    } catch (e) {
         console.warn('Gagal menerapkan Cloud Shared State:', e);
     }
 }
@@ -1238,7 +1241,7 @@ function initSupabaseRealtime() {
             .subscribe((status) => {
                 console.log('📡 [Supabase Realtime Channel Status]:', status);
             });
-    } catch(e) {
+    } catch (e) {
         console.warn('Realtime subscription warning:', e.message);
     }
 }
@@ -1285,201 +1288,201 @@ async function syncWithBackend(showFeedback = false) {
     }
 
     _syncInFlightPromise = (async () => {
-    const cfg = (typeof getSupabaseConfig === 'function') ? getSupabaseConfig() : { url: DEFAULT_SUPABASE_URL, key: DEFAULT_SUPABASE_ANON_KEY, table: 'quiz_results' };
-    const tableName = cfg.table || 'quiz_results';
+        const cfg = (typeof getSupabaseConfig === 'function') ? getSupabaseConfig() : { url: DEFAULT_SUPABASE_URL, key: DEFAULT_SUPABASE_ANON_KEY, table: 'quiz_results' };
+        const tableName = cfg.table || 'quiz_results';
 
-    let rawData = null;
-    let fbRecords = [];
-    let isAnyOnline = false;
+        let rawData = null;
+        let fbRecords = [];
+        let isAnyOnline = false;
 
-    // Ambil status shared state cloud di latar belakang secara terpisah
-    if (typeof fetchCloudSharedState === 'function') {
-        fetchCloudSharedState().then(cloudState => {
-            if (cloudState && typeof applyCloudSharedStateToLocal === 'function') {
-                applyCloudSharedStateToLocal(cloudState);
-            }
-        }).catch(() => {});
-    }
-
-    // 1. Tarik data dari Cloud Supabase & Firebase Realtime Database secara paralel & independen
-    const [supabaseResult, firebaseResult] = await Promise.allSettled([
-        (async () => {
-            try {
-                return await fetchSupabaseRecords(cfg);
-            } catch (restErr) {
-                if (supabaseClient) {
-                    const { data, error } = await supabaseClient
-                        .from(tableName)
-                        .select('*')
-                        .neq('student_class', '__SYSTEM_CONFIG__')
-                        .order('id', { ascending: false })
-                        .limit(1000);
-                    if (!error && Array.isArray(data)) return data;
+        // Ambil status shared state cloud di latar belakang secara terpisah
+        if (typeof fetchCloudSharedState === 'function') {
+            fetchCloudSharedState().then(cloudState => {
+                if (cloudState && typeof applyCloudSharedStateToLocal === 'function') {
+                    applyCloudSharedStateToLocal(cloudState);
                 }
-                throw restErr;
-            }
-        })(),
-        (async () => {
-            if (typeof fetchFirebaseRecords === 'function') {
-                return await fetchFirebaseRecords();
-            }
-            return [];
-        })()
-    ]);
+            }).catch(() => { });
+        }
 
-    if (supabaseResult.status === 'fulfilled' && Array.isArray(supabaseResult.value)) {
-        rawData = supabaseResult.value;
-        isAnyOnline = true;
-    } else if (supabaseResult.status === 'rejected') {
-        console.warn('Supabase fetch note:', supabaseResult.reason?.message || 'offline/unreachable');
-    }
+        // 1. Tarik data dari Cloud Supabase & Firebase Realtime Database secara paralel & independen
+        const [supabaseResult, firebaseResult] = await Promise.allSettled([
+            (async () => {
+                try {
+                    return await fetchSupabaseRecords(cfg);
+                } catch (restErr) {
+                    if (supabaseClient) {
+                        const { data, error } = await supabaseClient
+                            .from(tableName)
+                            .select('*')
+                            .neq('student_class', '__SYSTEM_CONFIG__')
+                            .order('id', { ascending: false })
+                            .limit(1000);
+                        if (!error && Array.isArray(data)) return data;
+                    }
+                    throw restErr;
+                }
+            })(),
+            (async () => {
+                if (typeof fetchFirebaseRecords === 'function') {
+                    return await fetchFirebaseRecords();
+                }
+                return [];
+            })()
+        ]);
 
-    if (firebaseResult.status === 'fulfilled' && Array.isArray(firebaseResult.value)) {
-        fbRecords = firebaseResult.value;
-        if (fbRecords.length > 0) {
+        if (supabaseResult.status === 'fulfilled' && Array.isArray(supabaseResult.value)) {
+            rawData = supabaseResult.value;
             isAnyOnline = true;
-            console.log(`🔥 [Firebase RTDB] Memuat ${fbRecords.length} data siswa secara independen.`);
-        }
-    } else if (firebaseResult.status === 'rejected') {
-        console.warn('Firebase fetch note:', firebaseResult.reason?.message);
-    }
-
-    let supabaseFormatted = [];
-    if (Array.isArray(rawData) && rawData.length > 0) {
-        // A. Filter baris data siswa vs baris konfigurasi sistem
-        const studentRows = rawData.filter(r => {
-            const sName = String(r.student_name || '');
-            const sClass = String(r.student_class || '');
-            return !sName.startsWith('__') && sClass !== '__SYSTEM_CONFIG__' && sClass !== '__MODULE_DATA__';
-        });
-
-        // B. Ekstraksi Modul Kuis yang dibuat guru jika ada
-        const moduleRows = rawData.filter(r => r.student_class === '__MODULE_DATA__');
-        if (moduleRows.length > 0 && window.QuizManager && typeof window.QuizManager.syncCloudModulesList === 'function') {
-            window.QuizManager.syncCloudModulesList(moduleRows);
+        } else if (supabaseResult.status === 'rejected') {
+            console.warn('Supabase fetch note:', supabaseResult.reason?.message || 'offline/unreachable');
         }
 
-        supabaseFormatted = studentRows.map(r => {
-            let extractedModId = null;
-            let extractedModTitle = null;
-            let extractedWrong = [];
-            let extractedTopicBreakdown = r.topic_breakdown || null;
-            let extractedDetailedAnswers = r.detailed_answers || null;
-            let wqObj = {};
-            let remFlags = {};
+        if (firebaseResult.status === 'fulfilled' && Array.isArray(firebaseResult.value)) {
+            fbRecords = firebaseResult.value;
+            if (fbRecords.length > 0) {
+                isAnyOnline = true;
+                console.log(`🔥 [Firebase RTDB] Memuat ${fbRecords.length} data siswa secara independen.`);
+            }
+        } else if (firebaseResult.status === 'rejected') {
+            console.warn('Firebase fetch note:', firebaseResult.reason?.message);
+        }
 
-            if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
-                wqObj = r.wrong_questions;
-                if (wqObj.isRemedial) remFlags = { isRemedial: true, originalScore: wqObj.originalScore, remedialScore: wqObj.remedialScore };
-                extractedModId = wqObj.moduleId;
-                extractedModTitle = wqObj.moduleTitle;
-                extractedWrong = Array.isArray(wqObj.list) ? wqObj.list : [];
-                if (Array.isArray(r.wrong_questions.ans)) remFlags = { ...remFlags, studentAnswers: r.wrong_questions.ans };
-                if (!extractedTopicBreakdown && wqObj.topicBreakdown) extractedTopicBreakdown = wqObj.topicBreakdown;
-                if (!extractedDetailedAnswers && Array.isArray(wqObj.detailedAnswers)) extractedDetailedAnswers = wqObj.detailedAnswers;
-            } else if (Array.isArray(r.wrong_questions)) {
-                extractedWrong = r.wrong_questions;
+        let supabaseFormatted = [];
+        if (Array.isArray(rawData) && rawData.length > 0) {
+            // A. Filter baris data siswa vs baris konfigurasi sistem
+            const studentRows = rawData.filter(r => {
+                const sName = String(r.student_name || '');
+                const sClass = String(r.student_class || '');
+                return !sName.startsWith('__') && sClass !== '__SYSTEM_CONFIG__' && sClass !== '__MODULE_DATA__';
+            });
+
+            // B. Ekstraksi Modul Kuis yang dibuat guru jika ada
+            const moduleRows = rawData.filter(r => r.student_class === '__MODULE_DATA__');
+            if (moduleRows.length > 0 && window.QuizManager && typeof window.QuizManager.syncCloudModulesList === 'function') {
+                window.QuizManager.syncCloudModulesList(moduleRows);
             }
 
-            const modId = normalizeModuleId(extractedModId || r.moduleId || r.module_id, r.id, r.quiz_date || r.date);
-            const modTitle = extractedModTitle || r.moduleTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta');
+            supabaseFormatted = studentRows.map(r => {
+                let extractedModId = null;
+                let extractedModTitle = null;
+                let extractedWrong = [];
+                let extractedTopicBreakdown = r.topic_breakdown || null;
+                let extractedDetailedAnswers = r.detailed_answers || null;
+                let wqObj = {};
+                let remFlags = {};
 
-            return {
-                id: r.id,
-                name: r.student_name || r.name,
-                class: r.student_class || r.class,
-                score: r.score,
-                correct: r.correct_count !== undefined ? r.correct_count : (r.correct !== undefined ? r.correct : Math.round(r.score * 0.2)),
-                total: r.total_questions || r.total || (window.quizData ? window.quizData.length : 20),
-                wrongQuestions: extractedWrong,
-                topicBreakdown: extractedTopicBreakdown,
-                detailedAnswers: extractedDetailedAnswers,
-                moduleId: modId,
-                moduleTitle: modTitle,
-                duration: r.duration || '-',
-                time: r.time_str || r.time || '-',
-                date: r.quiz_date || r.date || '-',
-                timestamp: r.created_at ? new Date(r.created_at).getTime() : (r.timestamp || Date.now()),
-                submissionProofId: r.submission_proof_id || wqObj.proofId || r.id,
-                tabSwitchCount: Number(r.tab_switch_count ?? r.tabSwitchCount ?? wqObj.tabSwitchCount ?? 0) || 0,
-                isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated),
-                cheatReason: r.cheat_reason || r.cheatReason || wqObj.cheatReason || null,
-                statusNote: r.status_note || r.statusNote || wqObj.statusNote || null,
-                ...remFlags
-            };
-        });
-    }
+                if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
+                    wqObj = r.wrong_questions;
+                    if (wqObj.isRemedial) remFlags = { isRemedial: true, originalScore: wqObj.originalScore, remedialScore: wqObj.remedialScore };
+                    extractedModId = wqObj.moduleId;
+                    extractedModTitle = wqObj.moduleTitle;
+                    extractedWrong = Array.isArray(wqObj.list) ? wqObj.list : [];
+                    if (Array.isArray(r.wrong_questions.ans)) remFlags = { ...remFlags, studentAnswers: r.wrong_questions.ans };
+                    if (!extractedTopicBreakdown && wqObj.topicBreakdown) extractedTopicBreakdown = wqObj.topicBreakdown;
+                    if (!extractedDetailedAnswers && Array.isArray(wqObj.detailedAnswers)) extractedDetailedAnswers = wqObj.detailedAnswers;
+                } else if (Array.isArray(r.wrong_questions)) {
+                    extractedWrong = r.wrong_questions;
+                }
 
-    // Gabungkan baseline data resmi, data lokal, Supabase, dan Firebase
-    const baseline = (typeof OFFICIAL_EXAM_RESULTS !== 'undefined' && Array.isArray(OFFICIAL_EXAM_RESULTS)) ? purgeFakeJkiRecords(OFFICIAL_EXAM_RESULTS) : [];
-    let rawLocal = [];
-    try {
-        rawLocal = typeof loadRecords === 'function' ? loadRecords() : (JSON.parse(localStorage.getItem(STORAGE_KEY)) || []);
-    } catch(e) {
-        rawLocal = [];
-    }
-    const currentLocal = purgeFakeJkiRecords(Array.isArray(rawLocal) ? rawLocal : []);
-    const mergedBaseline = mergeRecordsList(baseline, currentLocal);
-    const combinedCloud = mergeRecordsList(supabaseFormatted, fbRecords);
+                const modId = normalizeModuleId(extractedModId || r.moduleId || r.module_id, r.id, r.quiz_date || r.date);
+                const modTitle = extractedModTitle || r.moduleTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta');
 
-    if (isAnyOnline || combinedCloud.length > 0) {
-        const finalRecords = filterDeletedRecords(purgeFakeJkiRecords(mergeRecordsList(mergedBaseline, combinedCloud)));
-        const compactedFinalRecords = (typeof compactRecordsForStorage === 'function')
-            ? compactRecordsForStorage(finalRecords)
-            : finalRecords;
-        const nextFingerprint = computeRecordsFingerprint(compactedFinalRecords);
-        const hasChanges = nextFingerprint !== _lastSyncedFingerprint;
-        _lastSyncedFingerprint = nextFingerprint;
-        _lastSyncAt = Date.now();
-
-        if (hasChanges) {
-            safeLocalStorageSet(STORAGE_KEY, JSON.stringify(compactedFinalRecords));
-        }
-        safeLocalStorageSet(OFFICIAL_DATA_SYNC_KEY, CURRENT_OFFICIAL_VERSION);
-
-        isBackendOnline = true;
-        updateDbBadge(true, finalRecords.length);
-
-        if (typeof flushPendingRecords === 'function') {
-            flushPendingRecords();
+                return {
+                    id: r.id,
+                    name: r.student_name || r.name,
+                    class: r.student_class || r.class,
+                    score: r.score,
+                    correct: r.correct_count !== undefined ? r.correct_count : (r.correct !== undefined ? r.correct : Math.round(r.score * 0.2)),
+                    total: r.total_questions || r.total || (window.quizData ? window.quizData.length : 20),
+                    wrongQuestions: extractedWrong,
+                    topicBreakdown: extractedTopicBreakdown,
+                    detailedAnswers: extractedDetailedAnswers,
+                    moduleId: modId,
+                    moduleTitle: modTitle,
+                    duration: r.duration || '-',
+                    time: r.time_str || r.time || '-',
+                    date: r.quiz_date || r.date || '-',
+                    timestamp: r.created_at ? new Date(r.created_at).getTime() : (r.timestamp || Date.now()),
+                    submissionProofId: r.submission_proof_id || wqObj.proofId || r.id,
+                    tabSwitchCount: Number(r.tab_switch_count ?? r.tabSwitchCount ?? wqObj.tabSwitchCount ?? 0) || 0,
+                    isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated),
+                    cheatReason: r.cheat_reason || r.cheatReason || wqObj.cheatReason || null,
+                    statusNote: r.status_note || r.statusNote || wqObj.statusNote || null,
+                    ...remFlags
+                };
+            });
         }
 
-        initSupabaseRealtime();
-        if (typeof initFirebaseRealtime === 'function') {
-            initFirebaseRealtime();
+        // Gabungkan baseline data resmi, data lokal, Supabase, dan Firebase
+        const baseline = (typeof OFFICIAL_EXAM_RESULTS !== 'undefined' && Array.isArray(OFFICIAL_EXAM_RESULTS)) ? purgeFakeJkiRecords(OFFICIAL_EXAM_RESULTS) : [];
+        let rawLocal = [];
+        try {
+            rawLocal = typeof loadRecords === 'function' ? loadRecords() : (JSON.parse(localStorage.getItem(STORAGE_KEY)) || []);
+        } catch (e) {
+            rawLocal = [];
         }
+        const currentLocal = purgeFakeJkiRecords(Array.isArray(rawLocal) ? rawLocal : []);
+        const mergedBaseline = mergeRecordsList(baseline, currentLocal);
+        const combinedCloud = mergeRecordsList(supabaseFormatted, fbRecords);
 
-        const teacherScreenActive = (typeof screens !== 'undefined' && screens && screens.teacher && screens.teacher.classList && screens.teacher.classList.contains('active'));
-        if (teacherScreenActive && (hasChanges || showFeedback) && typeof renderDashboard === 'function') {
-            renderDashboard();
-        }
-        if (showFeedback) {
-            showToast(`✅ Basis data Cloud tersinkronisasi! (Total: ${finalRecords.length} Siswa)`, '🔥');
-        }
-        return true;
-    } else {
-        _lastSyncAt = Date.now();
-        if (showFeedback) {
-            showToast('⚠️ Sedang offline atau server cloud sedang sibuk. Menggunakan data lokal.', '⚠️');
-        }
-    }
+        if (isAnyOnline || combinedCloud.length > 0) {
+            const finalRecords = filterDeletedRecords(purgeFakeJkiRecords(mergeRecordsList(mergedBaseline, combinedCloud)));
+            const compactedFinalRecords = (typeof compactRecordsForStorage === 'function')
+                ? compactRecordsForStorage(finalRecords)
+                : finalRecords;
+            const nextFingerprint = computeRecordsFingerprint(compactedFinalRecords);
+            const hasChanges = nextFingerprint !== _lastSyncedFingerprint;
+            _lastSyncedFingerprint = nextFingerprint;
+            _lastSyncAt = Date.now();
 
-    // 2. Sinkronisasi Data dari Server MySQL Lokal (opsional)
-    try {
-        const res = await fetch('/api/scores');
-        if (res.ok) {
-            const dbRecords = await res.json();
-            if (Array.isArray(dbRecords) && dbRecords.length > 0) {
-                const current = loadRecords();
-                const merged = mergeRecordsList(current, dbRecords);
-                safeLocalStorageSet(STORAGE_KEY, JSON.stringify(merged));
-                const teacherScreenActive = (typeof screens !== 'undefined' && screens && screens.teacher && screens.teacher.classList && screens.teacher.classList.contains('active'));
-                if (teacherScreenActive && typeof renderDashboard === 'function') renderDashboard();
+            if (hasChanges) {
+                safeLocalStorageSet(STORAGE_KEY, JSON.stringify(compactedFinalRecords));
+            }
+            safeLocalStorageSet(OFFICIAL_DATA_SYNC_KEY, CURRENT_OFFICIAL_VERSION);
+
+            isBackendOnline = true;
+            updateDbBadge(true, finalRecords.length);
+
+            if (typeof flushPendingRecords === 'function') {
+                flushPendingRecords();
+            }
+
+            initSupabaseRealtime();
+            if (typeof initFirebaseRealtime === 'function') {
+                initFirebaseRealtime();
+            }
+
+            const teacherScreenActive = (typeof screens !== 'undefined' && screens && screens.teacher && screens.teacher.classList && screens.teacher.classList.contains('active'));
+            if (teacherScreenActive && (hasChanges || showFeedback) && typeof renderDashboard === 'function') {
+                renderDashboard();
+            }
+            if (showFeedback) {
+                showToast(`✅ Basis data Cloud tersinkronisasi! (Total: ${finalRecords.length} Siswa)`, '🔥');
+            }
+            return true;
+        } else {
+            _lastSyncAt = Date.now();
+            if (showFeedback) {
+                showToast('⚠️ Sedang offline atau server cloud sedang sibuk. Menggunakan data lokal.', '⚠️');
             }
         }
-    } catch (e) {}
 
-    return false;
+        // 2. Sinkronisasi Data dari Server MySQL Lokal (opsional)
+        try {
+            const res = await fetch('/api/scores');
+            if (res.ok) {
+                const dbRecords = await res.json();
+                if (Array.isArray(dbRecords) && dbRecords.length > 0) {
+                    const current = loadRecords();
+                    const merged = mergeRecordsList(current, dbRecords);
+                    safeLocalStorageSet(STORAGE_KEY, JSON.stringify(merged));
+                    const teacherScreenActive = (typeof screens !== 'undefined' && screens && screens.teacher && screens.teacher.classList && screens.teacher.classList.contains('active'));
+                    if (teacherScreenActive && typeof renderDashboard === 'function') renderDashboard();
+                }
+            }
+        } catch (e) { }
+
+        return false;
     })();
 
     try {
@@ -1620,7 +1623,7 @@ function openSupabaseModal() {
     if (tblInp) tblInp.value = cfg.table || 'quiz_results';
 
     if (statusMsg) {
-        statusMsg.innerHTML = isBackendOnline 
+        statusMsg.innerHTML = isBackendOnline
             ? '🟢 <strong>Status: Terhubung Aktif</strong> ke Cloud Supabase!'
             : '⚠️ <strong>Status: Offline / Belum Terhubung</strong> (Jika menggunakan proyek gratis yang jarang dibuka, pastikan proyek tidak dalam status PAUSED di dashboard.supabase.com)';
         statusMsg.style.color = isBackendOnline ? 'var(--success)' : '#f59e0b';
@@ -1713,7 +1716,7 @@ async function uploadAllLocalRecordsToSupabase() {
                 is_cheated: !!r.isCheated
             }]);
             if (!error) successCount++;
-        } catch(e) {}
+        } catch (e) { }
     }
 
     sfxCorrect();

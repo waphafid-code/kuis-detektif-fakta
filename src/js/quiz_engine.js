@@ -3298,7 +3298,7 @@ async function finishQuiz() {
 
     const isPassed = displayScore >= KKM;
     const activeModuleMeta = currentActiveModule || (window.QuizManager && typeof QuizManager.getActiveModule === 'function' ? QuizManager.getActiveModule() : null);
-    const activeModTitle = (activeModuleMeta && activeModuleMeta.title) || (typeof moduleTitleFor === 'function' ? moduleTitleFor(activeModId) : 'Misi Detektif Fakta');
+    const activeModTitle = (activeModuleMeta && activeModuleMeta.title) || (activeModId === 'modul_jaringan_keamanan' ? 'Penilaian Harian: Infrastruktur Jaringan & Keamanan Digital' : 'Misi Detektif Fakta');
 
     // 📊 Hitung Nilai Rinci Per Materi (Khusus Modul Tryout Terpadu 6 Materi)
     let topicBreakdown = null;
@@ -4382,8 +4382,13 @@ window.addEventListener('online', () => updateNetworkStatusDisplay(true));
 // Background Sync Queue for Offline Submissions (terpadu dengan outbox storage.js)
 async function syncPendingOfflineRecords() {
     try {
+        let syncedTotal = 0;
         if (typeof flushPendingRecords === 'function') {
-            return await flushPendingRecords();
+            syncedTotal += (await flushPendingRecords()) || 0;
+            if (typeof rescueLocalUnsyncedRecords === 'function') {
+                syncedTotal += (await rescueLocalUnsyncedRecords()) || 0;
+            }
+            return syncedTotal;
         }
         const raw = localStorage.getItem('quizmaster_offline_pending_sync');
         if (!raw) return 0;
@@ -4410,7 +4415,7 @@ async function syncPendingOfflineRecords() {
             }
         }
         return syncedCount;
-    } catch(e) {
+    } catch (e) {
         return 0;
     }
 }
@@ -4419,7 +4424,7 @@ window.syncPendingOfflineRecords = syncPendingOfflineRecords;
 if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && navigator.onLine) {
     setTimeout(() => {
         if (typeof syncPendingOfflineRecords === 'function') {
-            syncPendingOfflineRecords().catch(() => {});
+            syncPendingOfflineRecords().catch(() => { });
         }
     }, 2500);
 }

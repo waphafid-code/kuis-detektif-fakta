@@ -368,6 +368,36 @@ async function runTests() {
         console.log('  ✅ PASS: 8. 100% root <-> src/ parity and quiz_engine.js outbox/unload wiring verified.');
     }
 
+    // 9. Local Emergency Backup Cloud Rescue (rescueLocalUnsyncedRecords)
+    {
+        const ls = createStorageMock();
+        const rescuedRec = {
+            name: 'SISWA TERPUTUS',
+            class: 'X E 5',
+            score: 86,
+            correct: 17,
+            total: 20,
+            moduleId: 'modul_jaringan_keamanan',
+            submissionProofId: 'SMAN4-XE5-86-MOCK123',
+            savedAt: Date.now()
+        };
+        ls.setItem('quizmaster_emergency_backup_records', JSON.stringify([rescuedRec]));
+        const { sandbox, sbPosts, fbSaves } = loadRuntimeSandbox({ localStorage: ls });
+        sandbox.fetchFirebaseRecordsForStudent = async () => [];
+        const count = await sandbox.rescueLocalUnsyncedRecords();
+        assert.strictEqual(count, 1, 'Should rescue 1 stranded emergency backup record');
+        assert.strictEqual(fbSaves.length, 1, 'Rescued record must upload to Firebase');
+        assert.strictEqual(sbPosts.length, 1, 'Rescued record must upload to Supabase');
+
+        // Running rescue a second time must be a no-op because CLOUD_SYNCED_SIGS_KEY recorded it
+        const secondCount = await sandbox.rescueLocalUnsyncedRecords();
+        assert.strictEqual(secondCount, 0, 'Second rescue run must not re-upload already synced records');
+        assert.strictEqual(fbSaves.length, 1);
+        assert.strictEqual(sbPosts.length, 1);
+
+        console.log('  ✅ PASS: 9. rescueLocalUnsyncedRecords() automatically rescues stranded HP records & deduplicates subsequent runs.');
+    }
+
     console.log('\n🎉 ALL DATABASE DELIVERY & COMPACT SYNC VERIFICATIONS PASSED!');
 }
 
