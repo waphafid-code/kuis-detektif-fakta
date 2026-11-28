@@ -53,3 +53,21 @@ ON public.quiz_results
 FOR DELETE
 TO authenticated
 USING (true);
+
+-- ============================================================
+-- 🧹 PEMELIHARAAN KAPASITAS DATABASE (BERSIHKAN BARIS KONFIGURASI DUPLIKAT)
+-- Jalankan 1x di Supabase SQL Editor (Dashboard -> SQL Editor) jika baris
+-- `__SYSTEM_CONFIG__` historis sempat menumpuk sebelum patch anti-flood:
+-- (Menyisakan HANYA 1 baris konfigurasi terbaru agar kuota 500 MB tetap lega)
+--
+-- DELETE FROM public.quiz_results
+-- WHERE student_class = '__SYSTEM_CONFIG__'
+--   AND id NOT IN (
+--       SELECT id FROM public.quiz_results
+--       WHERE student_class = '__SYSTEM_CONFIG__'
+--       ORDER BY id DESC
+--       LIMIT 1
+--   );
+--
+-- VACUUM ANALYZE public.quiz_results;
+-- ============================================================

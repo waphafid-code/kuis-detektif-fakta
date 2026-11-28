@@ -707,6 +707,8 @@ async function saveRecord(record) {
             const timeoutId = controller ? setTimeout(() => controller.abort(), 10000) : null;
             try {
                 const restUrl = `${cfg.url.replace(/\/$/, '')}/rest/v1/${tableName}`;
+                const sbBodyStr = JSON.stringify(rowPayload);
+                const canSbKeepAlive = sbBodyStr.length < 55000;
                 const res = await fetch(restUrl, {
                     method: 'POST',
                     headers: {
@@ -715,8 +717,8 @@ async function saveRecord(record) {
                         'Content-Type': 'application/json',
                         'Prefer': 'return=minimal'
                     },
-                    body: JSON.stringify(rowPayload),
-                    keepalive: true,
+                    body: sbBodyStr,
+                    ...(canSbKeepAlive ? { keepalive: true } : {}),
                     ...(controller ? { signal: controller.signal } : {})
                 });
                 if (timeoutId) clearTimeout(timeoutId);

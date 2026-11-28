@@ -638,10 +638,31 @@ async function _flushPendingRecordsInner(queue) {
             } catch (e) { }
         }
 
-        // 2. Supabase (hanya kirim jika belum tersinkron ke Supabase, dengan fallback REST POST)
+        // 2. Supabase (cegah baris duplikat sebelum insert, lalu SDK / REST fallback)
         if (!syncedSb) {
             const uploadPayload = buildCloudRowPayload(r, r.submissionProofId);
-            if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+            const targetMod = (uploadPayload.wrong_questions && uploadPayload.wrong_questions.moduleId) || 'modul_detektif_fakta';
+            const targetProof = (uploadPayload.wrong_questions && uploadPayload.wrong_questions.proofId) || '';
+            const targetRem = !!(uploadPayload.wrong_questions && uploadPayload.wrong_questions.isRemedial);
+            try {
+                const checkUrl = `${supabaseRestUrl}?student_name=eq.${encodeURIComponent(r.name)}&student_class=eq.${encodeURIComponent(r.class)}&score=eq.${Number(r.score) || 0}&select=id,wrong_questions&limit=10`;
+                const dupRes = await fetch(checkUrl, {
+                    headers: { 'apikey': cfg.key, 'Authorization': 'Bearer ' + cfg.key }
+                });
+                if (dupRes.ok) {
+                    const existingRows = await dupRes.json();
+                    if (Array.isArray(existingRows) && existingRows.some(row => {
+                        const wq = (row && row.wrong_questions && typeof row.wrong_questions === 'object' && !Array.isArray(row.wrong_questions)) ? row.wrong_questions : {};
+                        if (targetProof && wq.proofId && wq.proofId === targetProof) return true;
+                        const rMod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(wq.moduleId, row.id) : (wq.moduleId || 'modul_detektif_fakta');
+                        return rMod === targetMod && !!wq.isRemedial === targetRem;
+                    })) {
+                        syncedSb = true;
+                        updatedAny = true;
+                    }
+                }
+            } catch (e) { }
+            if (!syncedSb && typeof supabaseClient !== 'undefined' && supabaseClient) {
                 try {
                     const { error } = await supabaseClient.from(tableName).insert([uploadPayload]);
                     if (!error) {

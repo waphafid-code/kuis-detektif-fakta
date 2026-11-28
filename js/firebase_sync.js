@@ -190,6 +190,9 @@ async function saveRecordToFirebase(record, proofCode) {
 
     let rtdbSuccess = false;
 
+    const rtdbBodyStr = JSON.stringify(payload);
+    const canKeepAlive = rtdbBodyStr.length < 55000;
+
     // 1. Simpan ke Firebase Realtime Database via REST API.
     // Dicoba hingga 3x dengan jeda acak (jitter) agar lonjakan ratusan siswa yang selesai bersamaan tidak membuat nilai hilang.
     for (let attempt = 0; attempt < 3 && !rtdbSuccess; attempt++) {
@@ -201,7 +204,8 @@ async function saveRecordToFirebase(record, proofCode) {
             const res = await fetch(`${dbUrl}/quiz_results/${encodeURIComponent(key)}.json`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload),
+                body: rtdbBodyStr,
+                ...(canKeepAlive ? { keepalive: true } : {}),
                 signal: controller.signal
             });
             if (res.ok) {
