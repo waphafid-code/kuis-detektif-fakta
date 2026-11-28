@@ -310,7 +310,7 @@ async function checkCloudStudentSubmission(name, cls, targetModId) {
         }
     };
 
-    const withTimeout = (promise, ms = 3000) => Promise.race([
+    const withTimeout = (promise, ms = 6000) => Promise.race([
         promise,
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))
     ]);
@@ -346,7 +346,7 @@ async function checkCloudStudentSubmission(name, cls, targetModId) {
                     });
                 });
             }
-        })(), 3000),
+        })(), 6000),
         // 2. Cek juga dari Firebase RTDB agar riwayat remedial / kuis tidak pernah terlewat
         withTimeout((async () => {
             // Hanya ambil catatan siswa ini (bukan seluruh basis data) agar 1000 siswa tidak saling membebani
@@ -365,7 +365,7 @@ async function checkCloudStudentSubmission(name, cls, targetModId) {
 }
 window.checkCloudStudentSubmission = checkCloudStudentSubmission;
 
-// 🛡️ SAFE STORAGE SETTER DENGAN PENANGANAN QUOTAEXCEEDEDERROR
+// 🛡️ SAFE STORAGE SETTER DENGAN COMPACT RECOVERY & PENANGANAN QUOTAEXCEEDEDERROR
 function safeLocalStorageSet(key, value) {
     try {
         localStorage.setItem(key, value);
@@ -373,18 +373,69 @@ function safeLocalStorageSet(key, value) {
     } catch (err) {
         const isQuota = (err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014));
         if (isQuota) {
-            console.warn('⚠️ [Storage Quota Exceeded]: Menyelamatkan memori lokal dari overload...');
+            console.warn('⚠️ [Storage Quota Guard]: Memadatkan payload lokal agar seluruh data tetap muat...');
+            const isMainRecordsKey = (key === 'quizmaster_records' || (typeof STORAGE_KEY !== 'undefined' && key === STORAGE_KEY));
             try {
-                localStorage.removeItem('quizmaster_emergency_backup_records');
-                if (key === 'quizmaster_records' || (typeof STORAGE_KEY !== 'undefined' && key === STORAGE_KEY)) {
-                    let parsed = JSON.parse(value);
-                    if (Array.isArray(parsed) && parsed.length > 200) {
-                        parsed = parsed.slice(-200);
-                        localStorage.setItem(key, JSON.stringify(parsed));
-                        return true;
+                if (typeof cleanupExpiredStorageFiles === 'function') cleanupExpiredStorageFiles();
+                const nonEssentialPrefixes = ['quizmaster_cached_file_', 'detektif_extracted_doc_', 'qm_temp_upload_'];
+                for (let i = localStorage.length - 1; i >= 0; i--) {
+                    const k = localStorage.key(i);
+                    if (k && nonEssentialPrefixes.some(p => k.startsWith(p))) {
+                        localStorage.removeItem(k);
                     }
                 }
-            } catch (e2) {}
+            } catch (cleanErr) {}
+
+            try {
+                if (isMainRecordsKey && typeof compactRecordsForStorage === 'function') {
+                    const parsed = JSON.parse(value);
+                    if (Array.isArray(parsed)) {
+                        const compacted = compactRecordsForStorage(parsed);
+                        try {
+                            localStorage.setItem(key, JSON.stringify(compacted));
+                            return true;
+                        } catch (compactErr) {
+                            localStorage.removeItem('quizmaster_emergency_backup_records');
+                            // Jangan buang baris siswa: cukup hemat detailedAnswers pada data lama (>150 terbawah) agar SEMUA siswa muat
+                            const keepFullFrom = Math.max(0, compacted.length - 150);
+                            const ultraSlim = compacted.map((rec, idx) => {
+                                if (idx < keepFullFrom && rec && rec.detailedAnswers) {
+                                    const clone = { ...rec };
+                                    delete clone.detailedAnswers;
+                                    return clone;
+                                }
+                                return rec;
+                            });
+                            try {
+                                localStorage.setItem(key, JSON.stringify(ultraSlim));
+                                return true;
+                            } catch (eUltra) {
+                                const headerOnly = compacted.map(rec => {
+                                    if (!rec || !rec.detailedAnswers) return rec;
+                                    const clone = { ...rec };
+                                    delete clone.detailedAnswers;
+                                    return clone;
+                                });
+                                localStorage.setItem(key, JSON.stringify(headerOnly));
+                                return true;
+                            }
+                        }
+                    }
+                } else {
+                    localStorage.setItem(key, value);
+                    return true;
+                }
+            } catch (e2) {
+                try {
+                    localStorage.removeItem('quizmaster_emergency_backup_records');
+                    localStorage.setItem(key, value);
+                    return true;
+                } catch (e3) {}
+            }
+        }
+        if (typeof window !== 'undefined') {
+            if (!window._memStorageFallback) window._memStorageFallback = {};
+            window._memStorageFallback[key] = value;
         }
         return false;
     }
@@ -521,12 +572,14 @@ async function saveRecord(record) {
     window.lastSubmittedProofId = proofCode;
     if (!record.submittedAt) record.submittedAt = Date.now();
 
-    // 🛡️ EMERGENCY REDUNDANT BACKUP: Simpan langsung ke cadangan darurat lokal
+    const compactRecord = (typeof compactRecordForStorage === 'function') ? compactRecordForStorage(record) : record;
+
+    // 🛡️ EMERGENCY REDUNDANT BACKUP: Simpan versi padat ke cadangan darurat lokal (anti QuotaExceededError)
     try {
         const emergencyList = JSON.parse(localStorage.getItem('quizmaster_emergency_backup_records') || '[]');
-        emergencyList.push({ ...record, savedAt: Date.now() });
-        if (emergencyList.length > 200) emergencyList.shift();
-        localStorage.setItem('quizmaster_emergency_backup_records', JSON.stringify(emergencyList));
+        emergencyList.push({ ...compactRecord, savedAt: Date.now() });
+        while (emergencyList.length > 150) emergencyList.shift();
+        safeLocalStorageSet('quizmaster_emergency_backup_records', JSON.stringify(emergencyList));
     } catch(e) {}
 
     // 🛡️ UN-TOMBSTONE: Bersihkan kunci penghapusan siswa ini karena telah mengirimkan nilai baru resmi
@@ -545,7 +598,7 @@ async function saveRecord(record) {
         }
         if (Array.isArray(delList) && delList.length > 0) {
             delList = delList.filter(k => k !== key && k !== keyAll && k !== normName);
-            localStorage.setItem('quizmaster_deleted_records', JSON.stringify(delList));
+            safeLocalStorageSet('quizmaster_deleted_records', JSON.stringify(delList));
         }
 
         // Hapus tombstone dari Firebase RTDB jika ada
@@ -556,8 +609,16 @@ async function saveRecord(record) {
     } catch(e) {}
 
     const currentRecords = loadRecords();
-    const merged = mergeRecordsList(currentRecords, [record]);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    const merged = mergeRecordsList(currentRecords, [compactRecord]);
+    const compactedMerged = (typeof compactRecordsForStorage === 'function') ? compactRecordsForStorage(merged) : merged;
+    safeLocalStorageSet(STORAGE_KEY, JSON.stringify(compactedMerged));
+
+    // 📝 WRITE-AHEAD OUTBOX: Daftarkan ke antrean SEBELUM kirim cloud agar aman jika tab ditutup cepat
+    if (typeof queueRecordForSync === 'function') {
+        try {
+            queueRecordForSync(compactRecord, { syncedFb: false, syncedSb: false });
+        } catch (e) {}
+    }
 
     // Broadcast event lokal untuk real-time sinkronisasi dasbor guru
     try {
@@ -568,42 +629,46 @@ async function saveRecord(record) {
     let savedToSupabase = false;
 
     const cfg = (typeof getSupabaseConfig === 'function') ? getSupabaseConfig() : { url: DEFAULT_SUPABASE_URL, key: DEFAULT_SUPABASE_ANON_KEY, table: 'quiz_results' };
+    const tableName = cfg.table || 'quiz_results';
     
-    // Simpan moduleId, moduleTitle, dan proofId di dalam wrong_questions JSON payload (kompatibel penuh dengan Supabase jsonb)
-    const rowPayload = {
-        student_name: record.name,
-        student_class: record.class,
-        score: record.score,
-        correct_count: record.correct,
-        total_questions: record.total || (window.quizData ? window.quizData.length : 20),
-        wrong_questions: {
-            list: Array.isArray(record.wrongQuestions) ? record.wrongQuestions : [],
-            ans: Array.isArray(record.studentAnswers) ? record.studentAnswers : [],
-            moduleId: modId,
-            moduleTitle: record.moduleTitle,
-            proofId: proofCode,
-            isRemedial: !!record.isRemedial,
-            originalScore: record.isRemedial ? (record.originalScore ?? null) : null,
-            remedialScore: record.isRemedial ? (record.remedialScore ?? null) : null,
-            topicBreakdown: record.topicBreakdown || null,
-            detailedAnswers: Array.isArray(record.detailedAnswers) ? record.detailedAnswers : null
-        },
-        topic_breakdown: record.topicBreakdown || null,
-        detailed_answers: Array.isArray(record.detailedAnswers) ? record.detailedAnswers : null,
-        duration: record.duration,
-        time_str: record.time,
-        quiz_date: record.date
-    };
+    // Gunakan payload resmi yang 100% sesuai skema Supabase (tanpa kolom top-level invalid)
+    const rowPayload = (typeof buildCloudRowPayload === 'function')
+        ? buildCloudRowPayload(compactRecord, proofCode)
+        : {
+            student_name: compactRecord.name,
+            student_class: compactRecord.class,
+            score: compactRecord.score,
+            correct_count: compactRecord.correct,
+            total_questions: compactRecord.total || (window.quizData ? window.quizData.length : 20),
+            wrong_questions: {
+                list: Array.isArray(compactRecord.wrongQuestions) ? compactRecord.wrongQuestions : [],
+                ans: Array.isArray(compactRecord.studentAnswers) ? compactRecord.studentAnswers : [],
+                moduleId: modId,
+                moduleTitle: compactRecord.moduleTitle,
+                proofId: proofCode,
+                isRemedial: !!record.isRemedial,
+                originalScore: record.isRemedial ? (record.originalScore ?? null) : null,
+                remedialScore: record.isRemedial ? (record.remedialScore ?? null) : null,
+                topicBreakdown: compactRecord.topicBreakdown || null,
+                detailedAnswers: Array.isArray(compactRecord.detailedAnswers) ? compactRecord.detailedAnswers : null,
+                isCheated: !!compactRecord.isCheated,
+                cheatReason: compactRecord.cheatReason || null,
+                statusNote: compactRecord.statusNote || null,
+                tabSwitchCount: Number(compactRecord.tabSwitchCount) || 0
+            },
+            duration: compactRecord.duration,
+            time_str: compactRecord.time,
+            quiz_date: compactRecord.date
+        };
 
     // 🚀 Simpan ke Google Firebase dan Supabase secara PARALEL (Promise.allSettled)
-    // Mengurangi waktu tunggu dari 5.5 detik menjadi maksimal ~2 detik
     const syncPromises = [];
 
     // 1. Google Firebase Realtime Database (REST API)
     if (typeof saveRecordToFirebase === 'function') {
         const fbTask = (async () => {
-            const fbPromise = saveRecordToFirebase(record, proofCode);
-            const fbTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase timeout')), 8000));
+            const fbPromise = saveRecordToFirebase(compactRecord, proofCode);
+            const fbTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Firebase timeout')), 10000));
             const ok = await Promise.race([fbPromise, fbTimeout]);
             if (ok) {
                 savedToFirebase = true;
@@ -615,40 +680,71 @@ async function saveRecord(record) {
         syncPromises.push(fbTask);
     }
 
-    // 2. Cloud Supabase (SDK / REST)
-    if (supabaseClient) {
-        const spTask = (async () => {
-            const spTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Supabase timeout')), 8000));
-            let { error } = await Promise.race([supabaseClient.from(cfg.table || 'quiz_results').insert([rowPayload]), spTimeout]);
-            if (error) {
-                // Skema tabel lama tanpa kolom topic_breakdown / detailed_answers menolak SELURUH baris: ulangi tanpa kolom opsional
-                // (datanya tetap ada di dalam wrong_questions).
-                console.warn('Supabase insert ditolak, mencoba ulang tanpa kolom opsional:', error.message || error);
-                const lean = { ...rowPayload };
-                delete lean.topic_breakdown;
-                delete lean.detailed_answers;
-                ({ error } = await Promise.race([supabaseClient.from(cfg.table || 'quiz_results').insert([lean]), spTimeout]));
-                if (error) console.warn('Supabase insert gagal:', error.message || error);
+    // 2. Cloud Supabase (SDK + Direct REST Fallback agar tidak pernah gagal diam-diam)
+    const spTask = (async () => {
+        let sdkError = null;
+        if (supabaseClient) {
+            try {
+                const spPromise = supabaseClient.from(tableName).insert([rowPayload]);
+                const spTimeout = new Promise((_, reject) => setTimeout(() => reject(new Error('Supabase SDK timeout')), 8000));
+                const { error } = await Promise.race([spPromise, spTimeout]);
+                if (!error) {
+                    savedToSupabase = true;
+                    console.log('✅ [Cloud Supabase SDK] Nilai siswa berhasil disimpan! ID Bukti:', proofCode);
+                    return;
+                }
+                sdkError = error;
+                console.warn('⚠️ [Cloud Supabase SDK] Error insert:', error.message || error);
+            } catch (err) {
+                sdkError = err;
+                console.warn('⚠️ [Cloud Supabase SDK] Exception:', err.message);
             }
-            if (!error) {
-                savedToSupabase = true;
-                console.log('✅ [Cloud Supabase] Nilai siswa berhasil disimpan! ID Bukti:', proofCode);
+        }
+
+        // Direct REST POST Fallback (bekerja meski SDK lambat load / offline sesaat)
+        if (!savedToSupabase && cfg && cfg.url && cfg.key) {
+            const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+            const timeoutId = controller ? setTimeout(() => controller.abort(), 10000) : null;
+            try {
+                const restUrl = `${cfg.url.replace(/\/$/, '')}/rest/v1/${tableName}`;
+                const res = await fetch(restUrl, {
+                    method: 'POST',
+                    headers: {
+                        'apikey': cfg.key,
+                        'Authorization': 'Bearer ' + cfg.key,
+                        'Content-Type': 'application/json',
+                        'Prefer': 'return=minimal'
+                    },
+                    body: JSON.stringify(rowPayload),
+                    keepalive: true,
+                    ...(controller ? { signal: controller.signal } : {})
+                });
+                if (timeoutId) clearTimeout(timeoutId);
+                if (res.ok) {
+                    savedToSupabase = true;
+                    console.log('✅ [Cloud Supabase REST] Nilai siswa berhasil disimpan! ID Bukti:', proofCode);
+                } else {
+                    const errBody = await res.text().catch(() => '');
+                    console.warn(`⚠️ [Cloud Supabase REST] Gagal HTTP ${res.status}:`, errBody || sdkError);
+                }
+            } catch (restErr) {
+                if (timeoutId) clearTimeout(timeoutId);
+                console.warn('⚠️ [Cloud Supabase REST] Network warning:', restErr.message);
             }
-        })().catch(err => {
-            console.warn('Supabase SDK sync skipped/timeout:', err.message);
-        });
-        syncPromises.push(spTask);
-    }
+        }
+    })();
+    syncPromises.push(spTask);
 
     if (syncPromises.length > 0) {
         await Promise.allSettled(syncPromises);
     }
 
-    // 3. Jika sedang offline atau jaringan mobile terputus, masukkan ke Antrean Offline Sync
-    if (!savedToSupabase && !savedToFirebase) {
-        if (typeof queueRecordForSync === 'function') {
-            queueRecordForSync(record);
-        }
+    // 3. Perbarui status outbox secara independen per-backend:
+    // Hanya dianggap tuntas jika KEDUA backend (Firebase & Supabase) sudah menerima data.
+    if (typeof markPendingRecordSynced === 'function') {
+        markPendingRecordSynced(compactRecord, { syncedFb: savedToFirebase, syncedSb: savedToSupabase });
+    } else if ((!savedToSupabase || !savedToFirebase) && typeof queueRecordForSync === 'function') {
+        queueRecordForSync(compactRecord, { syncedFb: savedToFirebase, syncedSb: savedToSupabase });
     }
 
     // 4. Cadangan ke server Node.js lokal (hanya jika dev server lokal berjalan)
@@ -810,18 +906,32 @@ async function saveMiniGamesTimerSetting() {
 window.saveMiniGamesTimerSetting = saveMiniGamesTimerSetting;
 
 async function fetchSupabaseRecords(cfg) {
-    // Ambil data siswa & modul custom, batasi ke 500 baris terbaru agar efisien dan aman dari kuota memori HP
-    const targetUrl = `${cfg.url.replace(/\/$/, '')}/rest/v1/${cfg.table || 'quiz_results'}?student_class=neq.__SYSTEM_CONFIG__&select=*&order=id.desc&limit=500`;
-    const res = await fetch(targetUrl, {
-        headers: {
-            'apikey': cfg.key,
-            'Authorization': 'Bearer ' + cfg.key
+    // Tarik seluruh data siswa & modul custom secara berhalaman (pagination) agar >500 baris tidak terpotong
+    const baseUrl = `${cfg.url.replace(/\/$/, '')}/rest/v1/${cfg.table || 'quiz_results'}`;
+    const pageSize = 1000;
+    const maxPages = 10;
+    const allRows = [];
+
+    for (let page = 0; page < maxPages; page++) {
+        const offset = page * pageSize;
+        const targetUrl = `${baseUrl}?student_class=neq.__SYSTEM_CONFIG__&select=*&order=id.desc&limit=${pageSize}&offset=${offset}`;
+        const res = await fetch(targetUrl, {
+            headers: {
+                'apikey': cfg.key,
+                'Authorization': 'Bearer ' + cfg.key
+            }
+        });
+        if (!res.ok) {
+            if (page === 0) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+            break;
         }
-    });
-    if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+        const chunk = await res.json();
+        if (!Array.isArray(chunk) || chunk.length === 0) break;
+        allRows.push(...chunk);
+        if (chunk.length < pageSize) break;
     }
-    return await res.json();
+
+    return allRows;
 }
 
 // 🌐 STABLE DATABASE BADGE MANAGER (ELIMINATES TEXT FLICKERING / BOUNCING)
@@ -1203,7 +1313,7 @@ async function syncWithBackend(showFeedback = false) {
                         .select('*')
                         .neq('student_class', '__SYSTEM_CONFIG__')
                         .order('id', { ascending: false })
-                        .limit(500);
+                        .limit(1000);
                     if (!error && Array.isArray(data)) return data;
                 }
                 throw restErr;
@@ -1253,20 +1363,26 @@ async function syncWithBackend(showFeedback = false) {
             let extractedModId = null;
             let extractedModTitle = null;
             let extractedWrong = [];
+            let extractedTopicBreakdown = r.topic_breakdown || null;
+            let extractedDetailedAnswers = r.detailed_answers || null;
+            let wqObj = {};
             let remFlags = {};
 
             if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
-                if (r.wrong_questions.isRemedial) remFlags = { isRemedial: true, originalScore: r.wrong_questions.originalScore, remedialScore: r.wrong_questions.remedialScore };
-                extractedModId = r.wrong_questions.moduleId;
-                extractedModTitle = r.wrong_questions.moduleTitle;
-                extractedWrong = Array.isArray(r.wrong_questions.list) ? r.wrong_questions.list : [];
+                wqObj = r.wrong_questions;
+                if (wqObj.isRemedial) remFlags = { isRemedial: true, originalScore: wqObj.originalScore, remedialScore: wqObj.remedialScore };
+                extractedModId = wqObj.moduleId;
+                extractedModTitle = wqObj.moduleTitle;
+                extractedWrong = Array.isArray(wqObj.list) ? wqObj.list : [];
                 if (Array.isArray(r.wrong_questions.ans)) remFlags = { ...remFlags, studentAnswers: r.wrong_questions.ans };
+                if (!extractedTopicBreakdown && wqObj.topicBreakdown) extractedTopicBreakdown = wqObj.topicBreakdown;
+                if (!extractedDetailedAnswers && Array.isArray(wqObj.detailedAnswers)) extractedDetailedAnswers = wqObj.detailedAnswers;
             } else if (Array.isArray(r.wrong_questions)) {
                 extractedWrong = r.wrong_questions;
             }
 
             const modId = normalizeModuleId(extractedModId || r.moduleId || r.module_id, r.id, r.quiz_date || r.date);
-            const modTitle = extractedModTitle || r.moduleTitle || moduleTitleFor(modId);
+            const modTitle = extractedModTitle || r.moduleTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta');
 
             return {
                 id: r.id,
@@ -1276,14 +1392,19 @@ async function syncWithBackend(showFeedback = false) {
                 correct: r.correct_count !== undefined ? r.correct_count : (r.correct !== undefined ? r.correct : Math.round(r.score * 0.2)),
                 total: r.total_questions || r.total || (window.quizData ? window.quizData.length : 20),
                 wrongQuestions: extractedWrong,
+                topicBreakdown: extractedTopicBreakdown,
+                detailedAnswers: extractedDetailedAnswers,
                 moduleId: modId,
                 moduleTitle: modTitle,
                 duration: r.duration || '-',
                 time: r.time_str || r.time || '-',
                 date: r.quiz_date || r.date || '-',
                 timestamp: r.created_at ? new Date(r.created_at).getTime() : (r.timestamp || Date.now()),
-                tabSwitchCount: r.tab_switch_count !== undefined ? r.tab_switch_count : (r.tabSwitchCount || 0),
-                isCheated: r.is_cheated !== undefined ? r.is_cheated : !!r.isCheated,
+                submissionProofId: r.submission_proof_id || wqObj.proofId || r.id,
+                tabSwitchCount: Number(r.tab_switch_count ?? r.tabSwitchCount ?? wqObj.tabSwitchCount ?? 0) || 0,
+                isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated),
+                cheatReason: r.cheat_reason || r.cheatReason || wqObj.cheatReason || null,
+                statusNote: r.status_note || r.statusNote || wqObj.statusNote || null,
                 ...remFlags
             };
         });
@@ -1303,13 +1424,16 @@ async function syncWithBackend(showFeedback = false) {
 
     if (isAnyOnline || combinedCloud.length > 0) {
         const finalRecords = filterDeletedRecords(purgeFakeJkiRecords(mergeRecordsList(mergedBaseline, combinedCloud)));
-        const nextFingerprint = computeRecordsFingerprint(finalRecords);
+        const compactedFinalRecords = (typeof compactRecordsForStorage === 'function')
+            ? compactRecordsForStorage(finalRecords)
+            : finalRecords;
+        const nextFingerprint = computeRecordsFingerprint(compactedFinalRecords);
         const hasChanges = nextFingerprint !== _lastSyncedFingerprint;
         _lastSyncedFingerprint = nextFingerprint;
         _lastSyncAt = Date.now();
 
         if (hasChanges) {
-            safeLocalStorageSet(STORAGE_KEY, JSON.stringify(finalRecords));
+            safeLocalStorageSet(STORAGE_KEY, JSON.stringify(compactedFinalRecords));
         }
         safeLocalStorageSet(OFFICIAL_DATA_SYNC_KEY, CURRENT_OFFICIAL_VERSION);
 

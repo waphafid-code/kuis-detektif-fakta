@@ -2664,13 +2664,42 @@ function reconstructStudentAnswers(record) {
             }
             const qIdx = item.qIndex !== undefined ? item.qIndex : idx;
             const masterQ = activeQuestions[qIdx] || activeQuestions[idx];
+            const opts = item.options || (masterQ ? (masterQ.options || masterQ.statements || []) : []);
+            const isMatrixTf = (item.type || (masterQ && masterQ.type)) === 'matrix_tf';
+            const selIdxs = Array.isArray(item.selectedIndices) ? item.selectedIndices : [];
+            const corIdxs = Array.isArray(item.correctIndices) ? item.correctIndices : (masterQ ? (Array.isArray(masterQ.answer) ? masterQ.answer : [masterQ.answer !== undefined ? masterQ.answer : 0]) : []);
+
+            const computedSelectedText = Array.isArray(item.selectedText) && item.selectedText.length > 0
+                ? item.selectedText
+                : (selIdxs.length > 0
+                    ? (isMatrixTf
+                        ? selIdxs.map((v, sIdx) => `[#${sIdx + 1}] ${v === 0 ? 'Benar' : (v === 1 ? 'Salah' : 'Belum Memilih')}`)
+                        : selIdxs.map(i => (opts && opts[i]) || `Opsi ${i}`))
+                    : ['(Dilewati — Tidak Memilih Jawaban)']);
+
+            const computedCorrectText = Array.isArray(item.correctText) && item.correctText.length > 0
+                ? item.correctText
+                : (isMatrixTf
+                    ? corIdxs.map((v, sIdx) => `[#${sIdx + 1}] ${v === 0 ? 'Benar' : 'Salah'}`)
+                    : corIdxs.map(i => (opts && opts[i]) || `Opsi ${i}`));
+
             return {
                 ...item,
                 qIndex: qIdx,
-                options: item.options || (masterQ ? masterQ.options : []),
+                questionNumber: item.questionNumber || (idx + 1),
+                type: item.type || (masterQ && masterQ.type) || 'single',
+                options: opts,
+                caseStudy: item.caseStudy !== undefined ? item.caseStudy : (masterQ ? (masterQ.caseStudy || null) : null),
                 explanation: item.explanation || (masterQ ? masterQ.explanation : ''),
                 questionText: item.questionText || (masterQ ? masterQ.q : ''),
-                difficulty: item.difficulty || (masterQ ? masterQ.difficulty : 'Medium')
+                difficulty: item.difficulty || (masterQ ? masterQ.difficulty : 'Medium'),
+                topicCode: item.topicCode || (masterQ && masterQ.topicCode) || null,
+                topicName: item.topicName || (masterQ && masterQ.topicName) || null,
+                pointSummary: item.pointSummary || (item.isCorrect ? `Benar (+${item.pointsEarned !== undefined ? item.pointsEarned : 1} Poin)` : 'Salah (0 Poin)'),
+                selectedIndices: selIdxs,
+                correctIndices: corIdxs,
+                selectedText: computedSelectedText,
+                correctText: computedCorrectText
             };
         });
     }

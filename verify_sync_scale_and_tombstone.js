@@ -1,7 +1,7 @@
 // Nilai tidak boleh hilang: tombstone berstempel waktu + beban sinkron tidak O(N^2) + simpan Firebase tangguh.
 const fs=require('fs');let f=0;const ok=(c,m)=>{if(!c){f++;console.log('FAIL',m)}};
-const rd=p=>fs.readFileSync(p,'utf8');
-for(const p of ['js/audio.js','js/firebase_sync.js','js/dashboard.js','js/storage.js','js/app.js']) ok(rd(p)===rd('src/'+p),'src identik '+p);
+const rd=p=>fs.readFileSync(p,'utf8').replace(/\r\n/g,'\n');
+for(const p of ['js/audio.js','js/firebase_sync.js','js/dashboard.js','js/storage.js','js/app.js']) ok(fs.readFileSync(p,'utf8')===fs.readFileSync('src/'+p,'utf8'),'src identik '+p);
 const a=rd('js/audio.js'),fb=rd('js/firebase_sync.js'),d=rd('js/dashboard.js'),st=rd('js/storage.js');
 ok(/function isTeacherSyncContext/.test(a)&&/if \(!showFeedback && !isTeacherSyncContext\(\)\) return false/.test(a),'sinkron otomatis hanya guru');
 ok(/function initFirebaseRealtime\(\) \{\n[^]*?isTeacherSyncContext/.test(fb),'SSE Firebase hanya guru');

@@ -148,34 +148,45 @@ async function saveRecordToFirebase(record, proofCode) {
         ? normalizeModuleId(record.moduleId || record.module_id, record.id, record.date)
         : (record.moduleId || 'modul_detektif_fakta');
 
-    const key = ('rec_' + (record.name || 'siswa') + '_' + (record.class || 'cls') + '_' + modId + '_' + (record.score || 0) + (record.isRemedial ? '_rem' : '')).replace(/[^A-Za-z0-9_-]/g, '_');
+    const proofId = proofCode || record.submissionProofId || '';
+    const proofSuffix = proofId ? ('_' + String(proofId).replace(/[^A-Za-z0-9_-]/g, '_').slice(-16)) : '';
+    const key = (record.id && String(record.id).startsWith('rec_'))
+        ? String(record.id).replace(/[^A-Za-z0-9_-]/g, '_')
+        : ('rec_' + (record.name || 'siswa') + '_' + (record.class || 'cls') + '_' + modId + '_' + (record.score || 0) + (record.isRemedial ? '_rem' : '') + proofSuffix).replace(/[^A-Za-z0-9_-]/g, '_');
 
-    const payload = {
-        student_name: record.name,
-        student_class: record.class,
-        score: Number(record.score) || 0,
-        correct_count: Number(record.correct) || 0,
-        total_questions: Number(record.total) || 20,
-        wrong_questions: {
-            list: Array.isArray(record.wrongQuestions) ? record.wrongQuestions : [],
-            ans: Array.isArray(record.studentAnswers) ? record.studentAnswers : [],
-            moduleId: modId,
-            moduleTitle: record.moduleTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta'),
-            proofId: proofCode || record.submissionProofId || '',
-            isRemedial: !!record.isRemedial,
-            originalScore: record.isRemedial ? (record.originalScore ?? null) : null,
-            remedialScore: record.isRemedial ? (record.remedialScore ?? null) : null,
-            topicBreakdown: record.topicBreakdown || null,
-            detailedAnswers: Array.isArray(record.detailedAnswers) ? record.detailedAnswers : null
-        },
-        topic_breakdown: record.topicBreakdown || null,
-        detailed_answers: Array.isArray(record.detailedAnswers) ? record.detailedAnswers : null,
-        duration: record.duration || '0m',
-        time_str: record.time || '00:00',
-        quiz_date: record.date || new Date().toLocaleDateString('id-ID'),
-        submission_proof_id: proofCode || record.submissionProofId || '',
-        submitted_at: Number(record.submittedAt) || Date.now()
-    };
+    const payload = (typeof buildCloudRowPayload === 'function')
+        ? buildCloudRowPayload(record, proofId, { forFirebase: true })
+        : {
+            student_name: record.name,
+            student_class: record.class,
+            score: Number(record.score) || 0,
+            correct_count: Number(record.correct) || 0,
+            total_questions: Number(record.total) || (modId === 'modul_tryout_terpadu' ? 60 : 20),
+            wrong_questions: {
+                list: Array.isArray(record.wrongQuestions) ? record.wrongQuestions : [],
+                ans: Array.isArray(record.studentAnswers) ? record.studentAnswers : [],
+                moduleId: modId,
+                moduleTitle: record.moduleTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta'),
+                proofId: proofId,
+                isRemedial: !!record.isRemedial,
+                originalScore: record.isRemedial ? (record.originalScore ?? null) : null,
+                remedialScore: record.isRemedial ? (record.remedialScore ?? null) : null,
+                topicBreakdown: record.topicBreakdown || null,
+                detailedAnswers: (typeof compactDetailedAnswersForCloud === 'function')
+                    ? compactDetailedAnswersForCloud(record.detailedAnswers)
+                    : (Array.isArray(record.detailedAnswers) ? record.detailedAnswers : null),
+                isCheated: !!record.isCheated,
+                cheatReason: record.cheatReason || null,
+                statusNote: record.statusNote || null,
+                tabSwitchCount: Number(record.tabSwitchCount) || 0
+            },
+            topic_breakdown: record.topicBreakdown || null,
+            duration: record.duration || '0m',
+            time_str: record.time || '00:00',
+            quiz_date: record.date || new Date().toLocaleDateString('id-ID'),
+            submission_proof_id: proofId,
+            submitted_at: Number(record.submittedAt) || Date.now()
+        };
 
     let rtdbSuccess = false;
 
@@ -286,6 +297,7 @@ function mapFirebaseRows(data) {
                         ? normalizeModuleId(extractedModId || r.moduleId, r.id || key, r.quiz_date)
                         : (extractedModId || 'modul_detektif_fakta');
 
+                    const wqObj = (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) ? r.wrong_questions : {};
                     records.push({
                         id: key,
                         submittedAt: Number(r.submitted_at) || 0,
@@ -303,8 +315,12 @@ function mapFirebaseRows(data) {
                         date: r.quiz_date || '',
                         moduleId: modId,
                         moduleTitle: extractedModTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta'),
-                        submissionProofId: r.submission_proof_id || (r.wrong_questions ? r.wrong_questions.proofId : '') || key,
-                        ...((r.wrong_questions && r.wrong_questions.isRemedial) ? { isRemedial: true, originalScore: r.wrong_questions.originalScore, remedialScore: r.wrong_questions.remedialScore } : {})
+                        submissionProofId: r.submission_proof_id || wqObj.proofId || key,
+                        isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated),
+                        cheatReason: r.cheat_reason || r.cheatReason || wqObj.cheatReason || null,
+                        statusNote: r.status_note || r.statusNote || wqObj.statusNote || null,
+                        tabSwitchCount: Number(r.tab_switch_count ?? r.tabSwitchCount ?? wqObj.tabSwitchCount ?? 0) || 0,
+                        ...(wqObj.isRemedial ? { isRemedial: true, originalScore: wqObj.originalScore, remedialScore: wqObj.remedialScore } : {})
                     });
                 });
 
@@ -417,32 +433,41 @@ async function uploadAllRecordsToFirebase(recordsToUpload = null) {
             ? normalizeModuleId(r.moduleId || r.module_id, r.id, r.date)
             : (r.moduleId || 'modul_detektif_fakta');
 
-        const key = ('rec_' + (r.name || 'siswa') + '_' + (r.class || 'cls') + '_' + modId + '_' + (r.score || 0) + (r.isRemedial ? '_rem' : '')).replace(/[^A-Za-z0-9_-]/g, '_');
         const proofCode = r.submissionProofId || `SMAN4-${(r.class || 'XE').replace(/[^A-Za-z0-9]/g, '').toUpperCase()}-${r.score}-${Date.now().toString(36).toUpperCase()}`;
+        const proofSuffix = proofCode ? ('_' + String(proofCode).replace(/[^A-Za-z0-9_-]/g, '_').slice(-16)) : '';
+        const key = (r.id && String(r.id).startsWith('rec_'))
+            ? String(r.id).replace(/[^A-Za-z0-9_-]/g, '_')
+            : ('rec_' + (r.name || 'siswa') + '_' + (r.class || 'cls') + '_' + modId + '_' + (r.score || 0) + (r.isRemedial ? '_rem' : '') + proofSuffix).replace(/[^A-Za-z0-9_-]/g, '_');
 
-        payload[key] = {
-            student_name: r.name,
-            student_class: r.class,
-            score: Number(r.score) || 0,
-            correct_count: Number(r.correct) || 0,
-            total_questions: Number(r.total) || (modId === 'modul_tryout_terpadu' ? 60 : 20),
-            wrong_questions: {
-                list: Array.isArray(r.wrongQuestions) ? r.wrongQuestions : [],
-                ans: Array.isArray(r.studentAnswers) ? r.studentAnswers : [],
-                moduleId: modId,
-                moduleTitle: r.moduleTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta'),
-                proofId: proofCode,
-                topicBreakdown: r.topicBreakdown || null,
-                detailedAnswers: Array.isArray(r.detailedAnswers) ? r.detailedAnswers : null
-            },
-            topic_breakdown: r.topicBreakdown || null,
-            detailed_answers: Array.isArray(r.detailedAnswers) ? r.detailedAnswers : null,
-            duration: r.duration || '0m',
-            time_str: r.time || '00:00',
-            quiz_date: r.date || '',
-            submission_proof_id: proofCode,
-            synced_at: Date.now()
-        };
+        const basePayload = (typeof buildCloudRowPayload === 'function')
+            ? buildCloudRowPayload(r, proofCode, { forFirebase: true })
+            : {
+                student_name: r.name,
+                student_class: r.class,
+                score: Number(r.score) || 0,
+                correct_count: Number(r.correct) || 0,
+                total_questions: Number(r.total) || (modId === 'modul_tryout_terpadu' ? 60 : 20),
+                wrong_questions: {
+                    list: Array.isArray(r.wrongQuestions) ? r.wrongQuestions : [],
+                    ans: Array.isArray(r.studentAnswers) ? r.studentAnswers : [],
+                    moduleId: modId,
+                    moduleTitle: r.moduleTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta'),
+                    proofId: proofCode,
+                    topicBreakdown: r.topicBreakdown || null,
+                    detailedAnswers: (typeof compactDetailedAnswersForCloud === 'function')
+                        ? compactDetailedAnswersForCloud(r.detailedAnswers)
+                        : (Array.isArray(r.detailedAnswers) ? r.detailedAnswers : null),
+                    isCheated: !!r.isCheated,
+                    cheatReason: r.cheatReason || null,
+                    statusNote: r.statusNote || null,
+                    tabSwitchCount: Number(r.tabSwitchCount) || 0
+                },
+                duration: r.duration || '0m',
+                time_str: r.time || '00:00',
+                quiz_date: r.date || '',
+                submission_proof_id: proofCode
+            };
+        payload[key] = { ...basePayload, synced_at: Date.now() };
     });
 
     const res = await fetch(`${dbUrl}/quiz_results.json`, {
@@ -778,7 +803,7 @@ async function verifyAndPurgeIfDeletedByTeacher(studentName, studentClass, targe
 
     try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 2500);
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
 
         const res = await fetch(`${dbUrl}/quiz_results.json`, { signal: controller.signal });
         clearTimeout(timeoutId);

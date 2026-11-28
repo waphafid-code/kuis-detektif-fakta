@@ -89,13 +89,121 @@ window.initSupabaseClient = initSupabaseClient;
 initSupabaseClient();
 
 // ============================================================
-// 🌐 MULTI-DEVICE CLOUD SHARED STATE (SYNC ACROSS MOBILE & DESKTOP)
+// 🌐 MULTI-DEVICE CLOUD SHARED STATE & COMPACT SERIALIZER
 // ============================================================
 const CLOUD_STATE_ROW_NAME = '__QUIZMASTER_SHARED_STATE__';
 const CLOUD_STATE_ROW_CLASS = '__SYSTEM_CONFIG__';
 const PENDING_SYNC_KEY = 'quizmaster_pending_sync_records_v1';
+const LEGACY_OFFLINE_SYNC_KEY = 'quizmaster_offline_pending_sync';
 const CLOUD_CHEAT_LOCKS_KEY = 'quizmaster_cloud_cheat_locks';
 const CLOUD_TEACHER_APPROVALS_KEY = 'quizmaster_cloud_teacher_approvals';
+const FIREBASE_RTDB_FALLBACK_URL = 'https://kuis-informatika-c8781-default-rtdb.firebaseio.com';
+
+function getFirebaseRtdbUrl() {
+    try {
+        if (typeof getFirebaseConfig === 'function') {
+            const fbCfg = getFirebaseConfig();
+            if (fbCfg && fbCfg.databaseURL) return fbCfg.databaseURL.replace(/\/$/, '');
+        }
+    } catch (e) {}
+    return FIREBASE_RTDB_FALLBACK_URL;
+}
+
+/**
+ * Padatkan array detailedAnswers agar tidak menggembungkan JSON payload (>185 KB/record Tryout -> ~6 KB).
+ * Menghapus duplikasi teks soal, opsi, dan pembahasan karena dashboard merekonstruksinya dari bank soal.
+ */
+function compactDetailedAnswersForCloud(list) {
+    if (!Array.isArray(list)) return null;
+    return list.map((item) => {
+        if (!item || typeof item !== 'object') return null;
+        const slim = {
+            qIndex: item.qIndex,
+            selectedIndices: Array.isArray(item.selectedIndices) ? item.selectedIndices : [],
+            correctIndices: Array.isArray(item.correctIndices) ? item.correctIndices : [],
+            isCorrect: !!item.isCorrect,
+            pointsEarned: item.pointsEarned !== undefined ? Number(item.pointsEarned) : (item.isCorrect ? 1 : 0),
+            maxPoints: item.maxPoints !== undefined ? Number(item.maxPoints) : 1
+        };
+        if (item.isPartial) slim.isPartial = true;
+        if (item.topicCode) slim.topicCode = item.topicCode;
+        return slim;
+    });
+}
+window.compactDetailedAnswersForCloud = compactDetailedAnswersForCloud;
+
+function compactRecordForStorage(record) {
+    if (!record || typeof record !== 'object') return record;
+    const copy = { ...record };
+    if (Array.isArray(record.detailedAnswers)) {
+        copy.detailedAnswers = compactDetailedAnswersForCloud(record.detailedAnswers);
+    }
+    return copy;
+}
+window.compactRecordForStorage = compactRecordForStorage;
+
+function compactRecordsForStorage(records) {
+    if (!Array.isArray(records)) return [];
+    return records.map(compactRecordForStorage);
+}
+window.compactRecordsForStorage = compactRecordsForStorage;
+
+/**
+ * Bangun payload resmi yang 100% kompatibel dengan skema tabel Supabase `quiz_results`
+ * serta Firebase RTDB (tanpa kolom invalid top-level `topic_breakdown` / `detailed_answers`).
+ */
+function buildCloudRowPayload(record, proofCode, options = {}) {
+    const r = record || {};
+    const modId = (typeof normalizeModuleId === 'function')
+        ? normalizeModuleId(r.moduleId || r.module_id, r.id, r.date || r.quiz_date)
+        : (r.moduleId || 'modul_detektif_fakta');
+    const modTitle = r.moduleTitle || (
+        typeof moduleTitleFor === 'function'
+            ? moduleTitleFor(modId)
+            : (modId === 'modul_tryout_terpadu'
+                ? 'Tryout Terpadu 60 Soal (6 Materi)'
+                : (modId === 'modul_jaringan_keamanan'
+                    ? 'Penilaian Harian: Infrastruktur Jaringan & Keamanan Digital'
+                    : 'Misi Detektif Fakta'))
+    );
+    const proof = proofCode || r.submissionProofId || '';
+    const compactDetails = Array.isArray(r.detailedAnswers) ? compactDetailedAnswersForCloud(r.detailedAnswers) : null;
+
+    const payload = {
+        student_name: r.name,
+        student_class: r.class,
+        score: Number(r.score) || 0,
+        correct_count: Number(r.correct) || 0,
+        total_questions: Number(r.total) || (modId === 'modul_tryout_terpadu' ? 60 : 20),
+        wrong_questions: {
+            list: Array.isArray(r.wrongQuestions) ? r.wrongQuestions : [],
+            ans: Array.isArray(r.studentAnswers) ? r.studentAnswers : [],
+            moduleId: modId,
+            moduleTitle: modTitle,
+            proofId: proof,
+            isRemedial: !!r.isRemedial,
+            originalScore: r.isRemedial ? (r.originalScore ?? null) : null,
+            remedialScore: r.isRemedial ? (r.remedialScore ?? null) : null,
+            topicBreakdown: r.topicBreakdown || null,
+            detailedAnswers: compactDetails,
+            isCheated: !!r.isCheated,
+            cheatReason: r.cheatReason || null,
+            statusNote: r.statusNote || null,
+            tabSwitchCount: Number(r.tabSwitchCount) || 0
+        },
+        duration: r.duration || '0m',
+        time_str: r.time || '00:00',
+        quiz_date: r.date || new Date().toLocaleDateString('id-ID')
+    };
+
+    if (options && options.forFirebase) {
+        payload.topic_breakdown = r.topicBreakdown || null;
+        payload.submission_proof_id = proof;
+        payload.submitted_at = r.submitted_at || Date.now();
+    }
+    return payload;
+}
+window.buildCloudRowPayload = buildCloudRowPayload;
 
 function getCheatApprovalKey(name, cls, moduleId) {
     const mod = (typeof normalizeModuleId === 'function')
@@ -143,24 +251,35 @@ window.loadLocalTeacherApprovals = loadLocalTeacherApprovals;
 
 async function fetchCloudSharedState() {
     const cfg = getSupabaseConfig();
-    try {
-        const url = `${cfg.url.replace(/\/$/, '')}/rest/v1/${cfg.table || 'quiz_results'}?student_name=eq.${encodeURIComponent(CLOUD_STATE_ROW_NAME)}&select=*&order=id.desc&limit=1`;
-        const res = await fetch(url, {
+    const fbUrl = `${getFirebaseRtdbUrl()}/quiz_results/${encodeURIComponent(CLOUD_STATE_ROW_NAME)}.json`;
+    const sbUrl = `${cfg.url.replace(/\/$/, '')}/rest/v1/${cfg.table || 'quiz_results'}?student_name=eq.${encodeURIComponent(CLOUD_STATE_ROW_NAME)}&select=wrong_questions&order=id.desc&limit=1`;
+
+    const [fbRes, sbRes] = await Promise.allSettled([
+        fetch(fbUrl).then(r => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(sbUrl, {
             headers: {
                 'apikey': cfg.key,
                 'Authorization': 'Bearer ' + cfg.key
             }
-        });
-        if (res.ok) {
-            const rows = await res.json();
-            if (Array.isArray(rows) && rows.length > 0 && rows[0].wrong_questions) {
-                return rows[0].wrong_questions;
-            }
-        }
-    } catch (e) {
-        console.warn('Gagal memuat Cloud Shared State:', e.message);
+        }).then(r => (r.ok ? r.json() : null)).catch(() => null)
+    ]);
+
+    const fbRaw = (fbRes.status === 'fulfilled' && fbRes.value && typeof fbRes.value === 'object')
+        ? (fbRes.value.wrong_questions || fbRes.value)
+        : null;
+    const sbRows = (sbRes.status === 'fulfilled' && Array.isArray(sbRes.value) && sbRes.value.length > 0)
+        ? sbRes.value
+        : null;
+    const sbState = (sbRows && sbRows[0].wrong_questions && typeof sbRows[0].wrong_questions === 'object')
+        ? sbRows[0].wrong_questions
+        : null;
+
+    if (fbRaw && sbState) {
+        const fbTs = Number(fbRaw.updatedAt) || 0;
+        const sbTs = Number(sbState.updatedAt) || 0;
+        return fbTs >= sbTs ? fbRaw : sbState;
     }
-    return null;
+    return fbRaw || sbState || null;
 }
 window.fetchCloudSharedState = fetchCloudSharedState;
 
@@ -231,8 +350,31 @@ async function saveCloudSharedState(partialState) {
         }
     }
 
+    const strippedNext = { ...mergedState };
+    delete strippedNext.updatedAt;
+    const strippedCur = { ...(currentState || {}) };
+    delete strippedCur.updatedAt;
+    if (currentState && Object.keys(currentState).length > 0 && JSON.stringify(strippedNext) === JSON.stringify(strippedCur)) {
+        return true;
+    }
+
+    let fbSaved = false;
     try {
-        // 1. Coba PATCH pada baris yang sudah ada
+        const fbRes = await fetch(`${getFirebaseRtdbUrl()}/quiz_results/${encodeURIComponent(CLOUD_STATE_ROW_NAME)}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                student_name: CLOUD_STATE_ROW_NAME,
+                student_class: CLOUD_STATE_ROW_CLASS,
+                wrong_questions: mergedState,
+                quiz_date: new Date().toLocaleDateString('id-ID')
+            })
+        });
+        if (fbRes.ok) fbSaved = true;
+    } catch (e) {}
+
+    try {
+        // 1. Coba PATCH pada baris yang sudah ada di Supabase
         const patchRes = await fetch(`${baseUrl}?student_name=eq.${encodeURIComponent(CLOUD_STATE_ROW_NAME)}`, {
             method: 'PATCH',
             headers: {
@@ -246,10 +388,22 @@ async function saveCloudSharedState(partialState) {
                 quiz_date: new Date().toLocaleDateString('id-ID')
             })
         });
-        const patchData = await patchRes.json();
+        const patchData = patchRes.ok ? await patchRes.json() : [];
 
-        // 2. Jika baris belum ada (0 updated rows), lakukan POST
-        if (!Array.isArray(patchData) || patchData.length === 0) {
+        // 2. Cegah banjir 47.000+ baris __SYSTEM_CONFIG__ akibat RLS UPDATE:
+        // Hanya POST ke Supabase jika Firebase RTDB gagal ATAU ada perubahan konfigurasi guru yang baru (>= 60 detik throttle)
+        const nowTs = Date.now();
+        const hasTeacherConfigChange = !!(partialState && (
+            partialState.accessSettings !== undefined ||
+            partialState.timerSeconds !== undefined ||
+            partialState.activeExamModuleMode !== undefined ||
+            partialState.visibleExamModules !== undefined ||
+            partialState.cheatMaxTolerance !== undefined ||
+            partialState.teacherApprovals !== undefined
+        ));
+        const sbThrottleOk = !window._lastSbConfigPostAt || (nowTs - window._lastSbConfigPostAt >= 60000);
+        if ((!Array.isArray(patchData) || patchData.length === 0) && (!fbSaved || (hasTeacherConfigChange && sbThrottleOk))) {
+            window._lastSbConfigPostAt = nowTs;
             await fetch(baseUrl, {
                 method: 'POST',
                 headers: {
@@ -274,34 +428,142 @@ async function saveCloudSharedState(partialState) {
         return true;
     } catch (e) {
         console.warn('Gagal menyimpan Cloud Shared State:', e.message);
-        return false;
+        return fbSaved;
     }
 }
 window.saveCloudSharedState = saveCloudSharedState;
 
 // ============================================================
-// 📱 OFFLINE RESILIENT SYNC QUEUE (PENANGANAN KONEKSI LEMAH / OFFLINE)
+// 📱 OFFLINE RESILIENT WRITE-AHEAD OUTBOX (PER-BACKEND TRACKING)
 // ============================================================
+function getOutboxRecordSignature(record) {
+    if (!record || typeof record !== 'object') return '';
+    if (record.submissionProofId) return `proof:${String(record.submissionProofId).trim()}`;
+    const modId = (typeof normalizeModuleId === 'function')
+        ? normalizeModuleId(record.moduleId || record.module_id, record.id, record.date || record.quiz_date)
+        : (record.moduleId || 'modul_detektif_fakta');
+    const nm = String(record.name || '').trim().toUpperCase();
+    const cls = String(record.class || '').trim().toUpperCase();
+    return `${nm}|${cls}|${modId}|${Number(record.score) || 0}|${record.isRemedial ? 1 : 0}|${record.date || ''}|${record.time || ''}`;
+}
+
+function writePendingRecordsQueue(queue) {
+    const json = JSON.stringify(Array.isArray(queue) ? queue : []);
+    if (typeof safeLocalStorageSet === 'function') {
+        return safeLocalStorageSet(PENDING_SYNC_KEY, json);
+    }
+    try {
+        localStorage.setItem(PENDING_SYNC_KEY, json);
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function absorbLegacyOfflineQueueInto(queue) {
+    try {
+        const legacyRaw = localStorage.getItem(LEGACY_OFFLINE_SYNC_KEY);
+        if (!legacyRaw) return false;
+        const legacyArr = JSON.parse(legacyRaw);
+        localStorage.removeItem(LEGACY_OFFLINE_SYNC_KEY);
+        if (!Array.isArray(legacyArr) || legacyArr.length === 0) return false;
+        const existingSigs = new Set(queue.map(item => getOutboxRecordSignature(item && item.record)));
+        let added = false;
+        legacyArr.forEach(entry => {
+            const rec = (entry && entry.record) ? entry.record : entry;
+            if (!rec || !rec.name) return;
+            const sig = getOutboxRecordSignature(rec);
+            if (!existingSigs.has(sig)) {
+                existingSigs.add(sig);
+                queue.push({
+                    record: compactRecordForStorage(rec),
+                    queuedAt: Date.now(),
+                    syncedFb: false,
+                    syncedSb: false
+                });
+                added = true;
+            }
+        });
+        return added;
+    } catch (e) {
+        return false;
+    }
+}
+
 function getPendingRecords() {
     try {
         const raw = localStorage.getItem(PENDING_SYNC_KEY);
-        return raw ? JSON.parse(raw) : [];
+        const queue = raw ? JSON.parse(raw) : [];
+        const valid = Array.isArray(queue) ? queue : [];
+        if (absorbLegacyOfflineQueueInto(valid)) {
+            writePendingRecordsQueue(valid);
+        }
+        return valid;
     } catch (e) {
         return [];
     }
 }
 window.getPendingRecords = getPendingRecords;
 
-function queueRecordForSync(record) {
+function queueRecordForSync(record, status = {}) {
+    if (!record || typeof record !== 'object') return;
     const queue = getPendingRecords();
-    queue.push({
-        record: record,
-        queuedAt: Date.now()
-    });
-    localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(queue));
-    console.log('📦 Nilai disimpan ke antrean offline sync:', record.name);
+    const compactRec = compactRecordForStorage(record);
+    const sig = getOutboxRecordSignature(compactRec);
+    const syncedFb = !!(status && status.syncedFb);
+    const syncedSb = !!(status && status.syncedSb);
+    if (syncedFb && syncedSb) return;
+
+    const existingIdx = queue.findIndex(item => getOutboxRecordSignature(item && item.record) === sig);
+    if (existingIdx >= 0) {
+        queue[existingIdx].record = compactRec;
+        queue[existingIdx].syncedFb = !!(queue[existingIdx].syncedFb || syncedFb);
+        queue[existingIdx].syncedSb = !!(queue[existingIdx].syncedSb || syncedSb);
+        if (queue[existingIdx].syncedFb && queue[existingIdx].syncedSb) {
+            queue.splice(existingIdx, 1);
+        }
+    } else {
+        queue.push({
+            record: compactRec,
+            queuedAt: Date.now(),
+            syncedFb: syncedFb,
+            syncedSb: syncedSb
+        });
+    }
+    writePendingRecordsQueue(queue);
+    console.log('📦 Nilai disimpan ke antrean outbox sync:', compactRec.name, `{FB:${syncedFb}, SB:${syncedSb}}`);
 }
 window.queueRecordForSync = queueRecordForSync;
+
+function markPendingRecordSynced(record, status = {}) {
+    if (!record || typeof record !== 'object') return;
+    const queue = getPendingRecords();
+    if (!queue || queue.length === 0) return;
+    const sig = getOutboxRecordSignature(record);
+    let changed = false;
+    const nextQueue = [];
+    for (let i = 0; i < queue.length; i++) {
+        const item = queue[i];
+        if (getOutboxRecordSignature(item && item.record) === sig) {
+            const nextFb = !!(item.syncedFb || status.syncedFb);
+            const nextSb = !!(item.syncedSb || status.syncedSb);
+            if (nextFb !== !!item.syncedFb || nextSb !== !!item.syncedSb) {
+                changed = true;
+            }
+            if (!(nextFb && nextSb)) {
+                nextQueue.push({ ...item, syncedFb: nextFb, syncedSb: nextSb });
+            } else {
+                changed = true;
+            }
+        } else {
+            nextQueue.push(item);
+        }
+    }
+    if (changed) {
+        writePendingRecordsQueue(nextQueue);
+    }
+}
+window.markPendingRecordSynced = markPendingRecordSynced;
 
 let _flushPendingBusy = false;
 async function flushPendingRecords() {
@@ -317,84 +579,104 @@ async function flushPendingRecords() {
 }
 
 async function _flushPendingRecordsInner(queue) {
-
-    console.log(`⏳ Memulai sinkronisasi ${queue.length} data nilai yang tertunda ke Cloud Supabase...`);
+    console.log(`⏳ Memulai sinkronisasi ${queue.length} data nilai outbox (Firebase + Supabase)...`);
     const cfg = getSupabaseConfig();
-    const successfulIndices = [];
+    const tableName = cfg.table || 'quiz_results';
+    const supabaseRestUrl = `${cfg.url.replace(/\/$/, '')}/rest/v1/${tableName}`;
+    let fullyCompletedCount = 0;
+    let updatedAny = false;
+    const sentStamps = new Set();
+    const partialBySig = new Map();
 
     for (let i = 0; i < queue.length; i++) {
         const item = queue[i];
-        const r = item.record;
-        let uploaded = false;
-        const modId = (typeof normalizeModuleId === 'function')
-            ? normalizeModuleId(r.moduleId || r.module_id, r.id, r.date || r.quiz_date)
-            : (r.moduleId || 'modul_detektif_fakta');
-        const uploadPayload = {
-            student_name: r.name,
-            student_class: r.class,
-            score: r.score,
-            correct_count: r.correct,
-            total_questions: r.total || 20,
-            wrong_questions: {
-                list: Array.isArray(r.wrongQuestions) ? r.wrongQuestions : [],
-                moduleId: modId,
-                proofId: r.submissionProofId || '',
-                isRemedial: !!r.isRemedial,
-                originalScore: r.isRemedial ? (r.originalScore ?? null) : null,
-                remedialScore: r.isRemedial ? (r.remedialScore ?? null) : null,
-                moduleTitle: r.moduleTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta')
-            },
-            duration: r.duration || '0m',
-            time_str: r.time || '00:00',
-            quiz_date: r.date || new Date().toLocaleDateString('id-ID')
-        };
+        if (!item || !item.record) continue;
+        const r = compactRecordForStorage(item.record);
+        const sig = getOutboxRecordSignature(r);
+        let syncedFb = !!item.syncedFb;
+        let syncedSb = !!item.syncedSb;
 
-        // Firebase RTDB (penyimpanan utama dasbor guru) — dicoba juga agar nilai antrean benar-benar sampai
-        if (typeof saveRecordToFirebase === 'function') {
-            try { if (await saveRecordToFirebase(r, r.submissionProofId)) uploaded = true; } catch (e) { }
-        }
+            // 1. Firebase RTDB (hanya kirim jika belum tersinkron ke Firebase)
+            if (!syncedFb && typeof saveRecordToFirebase === 'function') {
+                try {
+                    if (await saveRecordToFirebase(r, r.submissionProofId)) {
+                        syncedFb = true;
+                        updatedAny = true;
+                    }
+                } catch (e) {}
+            }
 
-        // Coba via SDK
-        if (!uploaded && supabaseClient) {
-            try {
-                const { error } = await supabaseClient.from(cfg.table || 'quiz_results').insert([uploadPayload]);
-                if (!error) uploaded = true;
-            } catch (e) { }
-        }
+            // 2. Supabase (hanya kirim jika belum tersinkron ke Supabase, dengan fallback REST POST)
+            if (!syncedSb) {
+                const uploadPayload = buildCloudRowPayload(r, r.submissionProofId);
+                if (typeof supabaseClient !== 'undefined' && supabaseClient) {
+                    try {
+                        const { error } = await supabaseClient.from(tableName).insert([uploadPayload]);
+                        if (!error) {
+                            syncedSb = true;
+                            updatedAny = true;
+                        }
+                    } catch (e) {}
+                }
+                if (!syncedSb) {
+                    try {
+                        const res = await fetch(supabaseRestUrl, {
+                            method: 'POST',
+                            headers: {
+                                'apikey': cfg.key,
+                                'Authorization': 'Bearer ' + cfg.key,
+                                'Content-Type': 'application/json',
+                                'Prefer': 'return=minimal'
+                            },
+                            body: JSON.stringify(uploadPayload)
+                        });
+                        if (res.ok) {
+                            syncedSb = true;
+                            updatedAny = true;
+                        }
+                    } catch (e) {}
+                }
+            }
 
-        // Coba via REST jika SDK belum berhasil
-        if (!uploaded) {
-            try {
-                const res = await fetch(`${cfg.url.replace(/\/$/, '')}/rest/v1/${cfg.table || 'quiz_results'}`, {
-                    method: 'POST',
-                    headers: {
-                        'apikey': cfg.key,
-                        'Authorization': 'Bearer ' + cfg.key,
-                        'Content-Type': 'application/json',
-                        'Prefer': 'return=minimal'
-                    },
-                    body: JSON.stringify(uploadPayload)
+            if (syncedFb && syncedSb) {
+                fullyCompletedCount++;
+                sentStamps.add(item.queuedAt);
+                updatedAny = true;
+            } else {
+                partialBySig.set(sig, {
+                    record: r,
+                    queuedAt: item.queuedAt || Date.now(),
+                    syncedFb: syncedFb,
+                    syncedSb: syncedSb
                 });
-                if (res.ok) uploaded = true;
-            } catch (e) { }
+            }
         }
 
-        if (uploaded) {
-            successfulIndices.push(i);
+    if (updatedAny) {
+        // Pertahankan item baru yang mungkin masuk ke antrean saat flush berlangsung
+        const latestQueue = getPendingRecords().filter(it => !sentStamps.has(it.queuedAt));
+        const mergedRemaining = [];
+        const seen = new Set();
+        latestQueue.forEach(it => {
+            const s = getOutboxRecordSignature(it && it.record);
+            if (!seen.has(s)) {
+                seen.add(s);
+                mergedRemaining.push(partialBySig.has(s) ? partialBySig.get(s) : it);
+            }
+        });
+        for (const [s, p] of partialBySig.entries()) {
+            if (!seen.has(s)) {
+                seen.add(s);
+                mergedRemaining.push(p);
+            }
+        }
+        writePendingRecordsQueue(mergedRemaining);
+        if (fullyCompletedCount > 0 && typeof showToast === 'function') {
+            showToast(`🌐 ${fullyCompletedCount} data nilai tertunda berhasil disinkronkan ke Firebase & Supabase!`, '☁️');
         }
     }
 
-    if (successfulIndices.length > 0) {
-        // Baca antrean TERKINI (nilai baru bisa masuk antrean saat proses kirim berjalan) agar tidak tertimpa
-        const sentStamps = new Set(successfulIndices.map(i => queue[i].queuedAt));
-        const remaining = getPendingRecords().filter(it => !sentStamps.has(it.queuedAt));
-        localStorage.setItem(PENDING_SYNC_KEY, JSON.stringify(remaining));
-        if (typeof showToast === 'function') {
-            showToast(`🌐 ${successfulIndices.length} data nilai offline berhasil disinkronkan ke Cloud Supabase!`, '☁️');
-        }
-    }
-
-    return successfulIndices.length;
+    return fullyCompletedCount;
 }
 window.flushPendingRecords = flushPendingRecords;
 
