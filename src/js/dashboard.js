@@ -6062,8 +6062,8 @@ function exportStudentPDF(options) {
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(16);
         doc.text(`SKOR: ${finalScore}`, 163, 55, { align: 'center' });
-        doc.setFontSize(8.5);
-        doc.text(snap.isRemedial ? (isLulus ? `REMEDIAL: TUNTAS (≥${KKM_PDF})` : `REMEDIAL: BELUM TUNTAS (<${KKM_PDF})`) : (isLulus ? `STATUS: LULUS (≥${KKM_PDF})` : `STATUS: REMEDIAL (<${KKM_PDF})`), 163, 63, { align: 'center' });
+        doc.setFontSize(8);
+        doc.text(snap.isRemedial ? (isLulus ? `REMEDIAL: TUNTAS (>=${KKM_PDF})` : `REMEDIAL: BELUM TUNTAS (<${KKM_PDF})`) : (isLulus ? `STATUS: LULUS (>=${KKM_PDF})` : `STATUS: REMEDIAL (<${KKM_PDF})`), 163, 63, { align: 'center' });
 
         const isTryoutMod = (snap.moduleId === 'modul_tryout_terpadu');
         const isPostponed = !isTryoutMod && ((typeof isReviewPostponed === 'function')
@@ -6071,7 +6071,7 @@ function exportStudentPDF(options) {
             : (localStorage.getItem('quizmaster_review_release_mode') !== 'open'));
 
         if (isPostponed) {
-            // 🛡️ TAMPILKAN SURAT BUKTI PENGUMPULAN UJIAN RESMI TANPA MEMBOCORKAN BUTIR SOAL
+            // TAMPILKAN SURAT BUKTI PENGUMPULAN UJIAN RESMI TANPA EMOJI RUSAK DI HELVETICA & STATUS CLOUD JUJUR
             doc.setFillColor(241, 245, 249);
             doc.setDrawColor(203, 213, 225);
             doc.roundedRect(14, 82, 182, 60, 3, 3, 'FD');
@@ -6079,16 +6079,29 @@ function exportStudentPDF(options) {
             doc.setTextColor(30, 41, 59);
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(11);
-            doc.text('🔒 BUKTI TANDA TERIMA PENGUMPULAN UJIAN RESMI', 20, 93);
+            doc.text('BUKTI TANDA TERIMA PENGUMPULAN UJIAN RESMI', 20, 93);
+
+            const stCloud = (typeof window !== 'undefined' && window.lastCloudDeliveryStatus && window.lastCloudDeliveryStatus.proofId === proofId)
+                ? window.lastCloudDeliveryStatus
+                : null;
+            const isOutboxPending = (typeof getPendingRecords === 'function')
+                ? (getPendingRecords() || []).some(it => it && it.record && it.record.submissionProofId === proofId)
+                : false;
+            let cloudStatusPdfText = 'Sedang Mengirim / Tersimpan Aman di Perangkat';
+            if (stCloud && stCloud.savedToFirebase && stCloud.savedToSupabase && !isOutboxPending) {
+                cloudStatusPdfText = 'Terkirim Penuh ke Cloud Guru (Firebase & Supabase)';
+            } else if (stCloud && (stCloud.savedToFirebase || stCloud.savedToSupabase)) {
+                cloudStatusPdfText = 'Terkirim Parsial - Sinkronisasi Cloud Berjalan';
+            }
 
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(9);
             doc.setTextColor(71, 85, 105);
-            doc.text('Jawaban lembar ujian Anda telah berhasil tervalidasi dan tersimpan di Dasbor Guru.', 20, 102);
+            doc.text('Jawaban lembar ujian Anda telah dikumpulkan oleh sistem ujian resmi.', 20, 102);
             doc.text('Untuk menjaga kerahasiaan & integritas ujian bersama Kelas X SMAN 4 Padang,', 20, 108);
             doc.text('analisis butir soal serta kunci pembahasan ditunda resmi oleh Guru Pengampu.', 20, 114);
             doc.text('Guru Pengampu : Bpk. MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.', 20, 122);
-            doc.text('Status Cloud   : Terverifikasi Aman di Peladen Sekolah (Supabase)', 20, 128);
+            doc.text(`Status Cloud   : ${cloudStatusPdfText}`, 20, 128);
             doc.text(`Nomor Bukti    : ${proofId}`, 20, 134);
 
             doc.save(`Bukti_Ujian_${safeModSlug}_${(studentClass || 'XE').replace(/\s+/g, '_')}_${(studentName || 'Siswa').replace(/\s+/g, '_')}.pdf`);

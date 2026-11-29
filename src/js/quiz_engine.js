@@ -258,6 +258,60 @@ function saveCurrentQuizSession() {
     } catch (e) { }
 }
 
+function computeCanonicalQuizMetrics(qd, order, detArr) {
+    const questions = Array.isArray(qd) ? qd : [];
+    const details = Array.isArray(detArr) ? detArr : [];
+    const playOrder = (Array.isArray(order) && order.length > 0)
+        ? order
+        : questions.map((_, idx) => idx);
+
+    let canonicalEarned = 0;
+    let canonicalMaxPossible = 0;
+    let canonicalFullCorrect = 0;
+    let hasSnapshots = false;
+
+    for (let i = 0; i < questions.length; i++) {
+        const d = details[i];
+        const q = questions[i];
+        const fallbackMax = Number(q && q.points) || 5;
+        const maxPts = (d && Number(d.maxPoints) > 0) ? Number(d.maxPoints) : fallbackMax;
+        canonicalMaxPossible += maxPts;
+        if (d && typeof d === 'object') {
+            hasSnapshots = true;
+            const pts = Number.isFinite(Number(d.pointsEarned)) ? Math.max(0, Number(d.pointsEarned)) : 0;
+            canonicalEarned += Math.min(maxPts, pts);
+            const isFull = !d.isPartial && d.isCorrect && pts >= maxPts;
+            if (isFull) canonicalFullCorrect++;
+        }
+    }
+
+    let curStreak = 0;
+    let canonicalMaxStreak = 0;
+    for (let p = 0; p < playOrder.length; p++) {
+        const origIdx = playOrder[p];
+        const d = details[origIdx];
+        if (!d || typeof d !== 'object') continue;
+        const maxPts = Number(d.maxPoints) > 0 ? Number(d.maxPoints) : (Number(questions[origIdx] && questions[origIdx].points) || 5);
+        const pts = Number.isFinite(Number(d.pointsEarned)) ? Number(d.pointsEarned) : 0;
+        const isFull = !d.isPartial && d.isCorrect && pts >= maxPts;
+        if (isFull) {
+            curStreak++;
+            if (curStreak > canonicalMaxStreak) canonicalMaxStreak = curStreak;
+        } else {
+            curStreak = 0;
+        }
+    }
+
+    return {
+        hasSnapshots,
+        earnedPointsTotal: canonicalEarned,
+        totalPossiblePoints: canonicalMaxPossible || (questions.length * 5),
+        fullCorrectCount: canonicalFullCorrect,
+        streak: curStreak,
+        maxStreak: Math.min(questions.length, canonicalMaxStreak)
+    };
+}
+
 function clearSavedQuizSessionStorage() {
     try { sessionStorage.removeItem(SESSION_QUIZ_ACTIVE_KEY); } catch (e) { }
     try { localStorage.removeItem('quizmaster_active_exam_session_backup'); } catch (e) { }
@@ -451,13 +505,22 @@ async function restoreQuizSession() {
         currentQ = (Number.isInteger(Number(data.currentQ)) && Number(data.currentQ) >= 0 && Number(data.currentQ) < shuffledQuizOrder.length)
             ? Number(data.currentQ)
             : 0;
-        score = data.score || 0;
-        streak = data.streak || 0;
-        maxStreak = data.maxStreak || 0;
+        const canonRestore = computeCanonicalQuizMetrics(quizData, shuffledQuizOrder, detailedAnswers);
+        if (canonRestore.hasSnapshots) {
+            score = canonRestore.fullCorrectCount;
+            streak = canonRestore.streak;
+            maxStreak = canonRestore.maxStreak;
+            earnedPointsTotal = canonRestore.earnedPointsTotal;
+            totalPossiblePoints = canonRestore.totalPossiblePoints;
+        } else {
+            score = data.score || 0;
+            streak = Math.min(quizData.length, Number(data.streak) || 0);
+            maxStreak = Math.min(quizData.length, Number(data.maxStreak) || 0);
+            earnedPointsTotal = data.earnedPointsTotal !== undefined ? data.earnedPointsTotal : 0;
+            totalPossiblePoints = data.totalPossiblePoints !== undefined ? data.totalPossiblePoints : (quizData.length * 5);
+        }
         quizStartTime = data.quizStartTime || Date.now();
         TIMER_MAX = data.TIMER_MAX !== undefined ? data.TIMER_MAX : loadTimerSetting();
-        earnedPointsTotal = data.earnedPointsTotal !== undefined ? data.earnedPointsTotal : 0;
-        totalPossiblePoints = data.totalPossiblePoints !== undefined ? data.totalPossiblePoints : (quizData.length * 5);
         sessionHintsUsedCount = data.sessionHintsUsedCount !== undefined ? data.sessionHintsUsedCount : 0;
         isRemedialSession = !!data.isRemedialSession;
         window.isRemedialSession = isRemedialSession;
@@ -3480,6 +3543,16 @@ async function finishQuiz() {
     try { stopBGM(); } catch (e) { }
     try { stopTimer(); } catch (e) { }
 
+    const canonicalFinish = computeCanonicalQuizMetrics(quizData, shuffledQuizOrder, detailedAnswers);
+    if (canonicalFinish.hasSnapshots) {
+        earnedPointsTotal = canonicalFinish.earnedPointsTotal;
+        totalPossiblePoints = canonicalFinish.totalPossiblePoints;
+        score = canonicalFinish.fullCorrectCount;
+        maxStreak = canonicalFinish.maxStreak;
+    } else {
+        maxStreak = Math.min(quizData ? quizData.length : 0, Math.max(0, Number(maxStreak) || 0));
+    }
+
     const calcScore = totalPossiblePoints > 0
         ? Math.round((earnedPointsTotal / totalPossiblePoints) * 100)
         : (quizData && quizData.length > 0 ? Math.round((score / quizData.length) * 100) : 0);
@@ -3652,6 +3725,7 @@ async function finishQuiz() {
     // 🚀 PRIORITAS PENGIRIMAN #1: Mulai simpan ke Firebase + Supabase (keepalive: true)
     // SEBELUM pindah layar & auto-download PDF agar perpindahan fokus/download di HP tidak menghentikan kiriman!
     window._isCloudSaveInFlight = true;
+    window.lastCloudDeliveryStatus = { proofId: proofCode, savedToFirebase: false, savedToSupabase: false };
     const cloudSavePromise = (() => {
         try {
             return Promise.resolve(saveRecord(record));
@@ -3733,6 +3807,11 @@ async function finishQuiz() {
             const saveResult = await cloudSavePromise;
             const bothCloudSaved = !!(saveResult && saveResult.savedToSupabase && saveResult.savedToFirebase);
             const anyCloudSaved = !!(saveResult && (saveResult.savedToSupabase || saveResult.savedToFirebase));
+            window.lastCloudDeliveryStatus = {
+                proofId: proofCode,
+                savedToFirebase: !!(saveResult && saveResult.savedToFirebase),
+                savedToSupabase: !!(saveResult && saveResult.savedToSupabase)
+            };
             const cloudDestName = bothCloudSaved
                 ? 'Firebase & Supabase'
                 : ((saveResult && saveResult.savedToFirebase) ? 'Google Firebase' : 'Cloud Supabase');
