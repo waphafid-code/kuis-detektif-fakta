@@ -2324,13 +2324,14 @@ const QuizManager = {
      */
     async loadQuestionsForModule(moduleId) {
         const targetId = moduleId || this.getActiveModuleId();
+        const isValidQuestionList = (arr) => Array.isArray(arr) && arr.length > 0 && arr.some(q => q && typeof q === 'object' && (q.q || q.question));
         const storedKey = this.CUSTOM_QUIZ_DATA_PREFIX + targetId;
         const raw = localStorage.getItem(storedKey);
         if (raw) {
             try {
                 const parsed = JSON.parse(raw);
-                const qs = parsed.questions || parsed;
-                if (Array.isArray(qs) && qs.length > 0) {
+                const qs = parsed && (parsed.questions || parsed);
+                if (isValidQuestionList(qs)) {
                     window.quizData = qs;
                     return qs;
                 }
@@ -2339,13 +2340,13 @@ const QuizManager = {
             }
         }
 
-                        if (targetId === this.TRYOUT_TERPADU_MODULE.id) {
+        if (targetId === this.TRYOUT_TERPADU_MODULE.id) {
             try {
                 const res = await fetch('bank_soal/modul_tryout_terpadu.json');
                 if (res.ok) {
                     const data = await res.json();
                     const qs = Array.isArray(data) ? data : (data && data.questions);
-                    if (Array.isArray(qs) && qs.length > 0) {
+                    if (isValidQuestionList(qs)) {
                         window.quizData = qs;
                         return qs;
                     }
@@ -2353,7 +2354,7 @@ const QuizManager = {
             } catch (e) {
                 console.warn('Fetch modul_tryout_terpadu.json gagal, menggunakan fallback bawaan:', e);
             }
-            if (Array.isArray(window.TRYOUT_TERPADU_BUILTIN_QUESTIONS)) {
+            if (isValidQuestionList(window.TRYOUT_TERPADU_BUILTIN_QUESTIONS)) {
                 window.quizData = window.TRYOUT_TERPADU_BUILTIN_QUESTIONS;
                 return window.TRYOUT_TERPADU_BUILTIN_QUESTIONS;
             }
@@ -2364,7 +2365,7 @@ const QuizManager = {
                 const res = await fetch('bank_soal/modul_etika_privasi_keamanan.json');
                 if (res.ok) {
                     const data = await res.json();
-                    if (data && Array.isArray(data.questions) && data.questions.length > 0) {
+                    if (data && isValidQuestionList(data.questions)) {
                         window.quizData = data.questions;
                         return data.questions;
                     }
@@ -2372,7 +2373,7 @@ const QuizManager = {
             } catch (e) {
                 console.warn('Fetch modul_etika_privasi_keamanan.json gagal, menggunakan fallback bawaan:', e);
             }
-            if (Array.isArray(window.ETIKA_PRIVASI_BUILTIN_QUESTIONS)) {
+            if (isValidQuestionList(window.ETIKA_PRIVASI_BUILTIN_QUESTIONS)) {
                 window.quizData = window.ETIKA_PRIVASI_BUILTIN_QUESTIONS;
                 return window.ETIKA_PRIVASI_BUILTIN_QUESTIONS;
             }
@@ -2383,7 +2384,7 @@ const QuizManager = {
                 const res = await fetch('bank_soal/modul_hki_profesi_budaya.json');
                 if (res.ok) {
                     const data = await res.json();
-                    if (data && Array.isArray(data.questions) && data.questions.length > 0) {
+                    if (data && isValidQuestionList(data.questions)) {
                         window.quizData = data.questions;
                         return data.questions;
                     }
@@ -2391,7 +2392,7 @@ const QuizManager = {
             } catch (e) {
                 console.warn('Fetch modul_hki_profesi_budaya.json gagal, menggunakan fallback bawaan:', e);
             }
-            if (Array.isArray(window.HKI_CULTURE_BUILTIN_QUESTIONS)) {
+            if (isValidQuestionList(window.HKI_CULTURE_BUILTIN_QUESTIONS)) {
                 window.quizData = window.HKI_CULTURE_BUILTIN_QUESTIONS;
                 return window.HKI_CULTURE_BUILTIN_QUESTIONS;
             }
@@ -2402,7 +2403,7 @@ const QuizManager = {
                 const res = await fetch('bank_soal/modul_jaringan_keamanan.json');
                 if (res.ok) {
                     const data = await res.json();
-                    if (data && Array.isArray(data.questions) && data.questions.length > 0) {
+                    if (data && isValidQuestionList(data.questions)) {
                         window.quizData = data.questions;
                         return data.questions;
                     }
@@ -2410,7 +2411,7 @@ const QuizManager = {
             } catch (e) {
                 console.warn("Fetch modul_jaringan_keamanan.json gagal, menggunakan fallback bawaan:", e);
             }
-            if (Array.isArray(window.NETWORK_SECURITY_BUILTIN_QUESTIONS)) {
+            if (isValidQuestionList(window.NETWORK_SECURITY_BUILTIN_QUESTIONS)) {
                 window.quizData = window.NETWORK_SECURITY_BUILTIN_QUESTIONS;
                 return window.NETWORK_SECURITY_BUILTIN_QUESTIONS;
             }
@@ -2421,7 +2422,7 @@ const QuizManager = {
                 const res = await fetch('bank_soal/modul_detektif_fakta.json');
                 if (res.ok) {
                     const data = await res.json();
-                    if (data && data.questions && data.questions.length > 0) {
+                    if (data && isValidQuestionList(data.questions)) {
                         window.quizData = data.questions;
                         return data.questions;
                     }
@@ -2430,14 +2431,23 @@ const QuizManager = {
                 console.warn("Fetch file json lokal gagal, menggunakan fallback bawaan:", e);
             }
 
-            if (Array.isArray(window.DEFAULT_BUILTIN_QUESTIONS) && window.DEFAULT_BUILTIN_QUESTIONS.length > 0) {
+            if (isValidQuestionList(window.DEFAULT_BUILTIN_QUESTIONS)) {
                 window.quizData = window.DEFAULT_BUILTIN_QUESTIONS;
                 return window.DEFAULT_BUILTIN_QUESTIONS;
             }
             return window.quizData || [];
         }
 
-        return window.quizData || [];
+        if (isValidQuestionList(window.quizData)) return window.quizData;
+        if (isValidQuestionList(window.NETWORK_SECURITY_BUILTIN_QUESTIONS)) {
+            window.quizData = window.NETWORK_SECURITY_BUILTIN_QUESTIONS;
+            return window.NETWORK_SECURITY_BUILTIN_QUESTIONS;
+        }
+        if (isValidQuestionList(window.DEFAULT_BUILTIN_QUESTIONS)) {
+            window.quizData = window.DEFAULT_BUILTIN_QUESTIONS;
+            return window.DEFAULT_BUILTIN_QUESTIONS;
+        }
+        return [];
     },
 
     /**

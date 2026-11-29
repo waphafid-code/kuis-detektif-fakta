@@ -56,7 +56,7 @@ async function hashPin(str) {
         const hashBuf = await crypto.subtle.digest('SHA-256', data);
         const hashArr = Array.from(new Uint8Array(hashBuf));
         return hashArr.map(b => b.toString(16).padStart(2, '0')).join('');
-    } catch(e) {
+    } catch (e) {
         return str;
     }
 }
@@ -91,7 +91,7 @@ async function generateSignedTeacherToken() {
                 _isTeacherAuthenticated = false;
             }
         }
-    } catch(e) {}
+    } catch (e) { }
 })();
 
 function isTeacherAuthValid() {
@@ -164,8 +164,8 @@ async function initBiometricUI() {
     const available = await isBiometricAvailable();
     if (!available) {
         if (hint) {
-            hint.textContent = (!window.isSecureContext) 
-                ? 'Sensor sidik jari membutuhkan HTTPS aman. Silakan gunakan 4 digit PIN Guru.' 
+            hint.textContent = (!window.isSecureContext)
+                ? 'Sensor sidik jari membutuhkan HTTPS aman. Silakan gunakan 4 digit PIN Guru.'
                 : 'Sensor biometrik tidak aktif / didukung pada perangkat ini. Gunakan PIN.';
         }
         btn.style.opacity = '0.7';
@@ -266,7 +266,7 @@ async function enrollSingleBiometricCredential() {
             credential = await navigator.credentials.create({
                 publicKey: {
                     challenge: challenge,
-                    rp: { 
+                    rp: {
                         name: "QuizMaster",
                         id: window.location.hostname || undefined
                     },
@@ -302,7 +302,7 @@ async function enrollSingleBiometricCredential() {
 
             const sessionToken = await generateSignedTeacherToken();
             sessionStorage.setItem('quizmaster_teacher_auth_token', sessionToken);
-            
+
             initBiometricUI();
             grantTeacherAccess('Biometric');
             showToast('🎉 1 Sidik Jari Guru Berhasil Didaftarkan!', '👆');
@@ -313,9 +313,9 @@ async function enrollSingleBiometricCredential() {
 
         // TAHAP 3: Jika Layanan Google Credential Manager Android mengalami bug sistem internal ("talking to the credential manager")
         // sementara PIN Guru sudah terverifikasi sah pada perangkat HTTPS ini, ikat 1 Kunci Kriptografi Perangkat Tunggal (WebCrypto ECDSA P-256)
-        const isCredManagerError = (err && (err.name === 'NotReadableError' || err.name === 'UnknownError')) || 
-                                   msg.toLowerCase().includes('credential manager') || 
-                                   msg.toLowerCase().includes('unknown error');
+        const isCredManagerError = (err && (err.name === 'NotReadableError' || err.name === 'UnknownError')) ||
+            msg.toLowerCase().includes('credential manager') ||
+            msg.toLowerCase().includes('unknown error');
 
         if (window._biometricPinVerified && isCredManagerError) {
             try {
@@ -795,7 +795,7 @@ function openDeleteStudentModuleModal(name, cls, preselectedModuleId = null, spe
     sfxWrong();
     const allRecords = loadRecords();
 
-    const nameMatches = (typeof isNameEquivalent === 'function') 
+    const nameMatches = (typeof isNameEquivalent === 'function')
         ? (recName) => isNameEquivalent(recName, name)
         : (recName) => (recName || '').trim().toLowerCase() === name.trim().toLowerCase();
     const classMatches = (typeof isClassEquivalent === 'function')
@@ -913,7 +913,7 @@ async function confirmDeleteSingle() {
     const target = targetDeleteRecord;
     closeDeleteSingleModal();
 
-    const nameMatches = (typeof isNameEquivalent === 'function') 
+    const nameMatches = (typeof isNameEquivalent === 'function')
         ? (recName) => isNameEquivalent(recName, target.name)
         : (recName) => (recName || '').trim().toLowerCase() === target.name.trim().toLowerCase();
     const classMatches = (typeof isClassEquivalent === 'function')
@@ -925,7 +925,7 @@ async function confirmDeleteSingle() {
     try {
         deletedRecords = JSON.parse(localStorage.getItem('quizmaster_deleted_records') || '[]');
         if (!Array.isArray(deletedRecords)) deletedRecords = [];
-    } catch(e) {}
+    } catch (e) { }
 
     const normName = target.name.trim().toLowerCase();
     const normCls = (target.cls || '').replace(/\s+/g, '').toUpperCase();
@@ -945,7 +945,7 @@ async function confirmDeleteSingle() {
     if (typeof saveCloudSharedState === 'function') {
         try {
             saveCloudSharedState({ deletedRecords: deletedRecords, deletedAt: (typeof getDeletedAtMap === 'function' ? getDeletedAtMap() : {}) }).catch(() => {});
-        } catch(e) {}
+        } catch (e) { }
     }
 
     // 2. Hapus dari LocalStorage
@@ -972,7 +972,7 @@ async function confirmDeleteSingle() {
             });
             localStorage.setItem('quizmaster_emergency_backup_records', JSON.stringify(emergencyList));
         }
-    } catch(e) {}
+    } catch (e) { }
 
     // 4. Hapus dari Cloud Supabase Real-Time Database
     if (supabaseClient) {
@@ -1018,23 +1018,23 @@ async function confirmDeleteSingle() {
                 await fetch(deleteUrl, { method: 'DELETE', headers: restHeaders });
             }
         }
-    } catch(e) {}
+    } catch (e) { }
 
     // 6. Hapus dari MySQL Server Lokal (opsional jika aktif)
     try {
-        await fetch('/api/scores', { 
+        await fetch('/api/scores', {
             method: 'DELETE',
-            headers: { 
+            headers: {
                 'Content-Type': 'application/json',
                 'x-admin-token': sessionStorage.getItem('quizmaster_teacher_auth_token') || 'authenticated'
             },
-            body: JSON.stringify({ 
-                name: target.name, 
+            body: JSON.stringify({
+                name: target.name,
                 class: target.cls,
                 moduleId: chosenModule
             })
         });
-    } catch (e) {}
+    } catch (e) { }
 
     // 7. Hapus dari Firebase Realtime Database & Firestore (Mencegah Zombie Record)
     if (typeof deleteFirebaseRecord === 'function') {
@@ -1072,19 +1072,19 @@ async function confirmClearData() {
     if (supabaseClient) {
         try {
             await supabaseClient.from('quiz_results').delete().neq('id', 0);
-        } catch (e) {}
+        } catch (e) { }
     }
 
     // 2. Hapus dari MySQL Lokal
     try {
-        await fetch('/api/scores', { 
+        await fetch('/api/scores', {
             method: 'DELETE',
-            headers: { 
+            headers: {
                 'Content-Type': 'application/json',
                 'x-admin-token': sessionStorage.getItem('quizmaster_teacher_auth_token') || 'authenticated'
             }
         });
-    } catch (e) {}
+    } catch (e) { }
 
     // 3. Hapus dari Firebase Realtime Database & Firestore
     if (typeof deleteAllFirebaseRecords === 'function') {
@@ -1110,7 +1110,7 @@ function loadSubmissionPolicy() {
     try {
         const p = localStorage.getItem(SUBMISSION_POLICY_KEY);
         if (p) return p;
-    } catch(e) {}
+    } catch (e) { }
     return 'single_only'; // Default: 'single_only' (Integritas Ujian: 1 Kali Pengerjaan)
 }
 window.loadSubmissionPolicy = loadSubmissionPolicy;
@@ -1163,7 +1163,7 @@ function loadRemedialSetting() {
         const v = localStorage.getItem(REMEDIAL_SETTING_KEY);
         if (v === 'enabled') return true;
         if (v === 'disabled') return false;
-    } catch(e) {}
+    } catch (e) { }
     return false; // Default: Terkunci selama ujian, hanya aktif jika dibuka oleh Guru
 }
 window.loadRemedialSetting = loadRemedialSetting;
@@ -1179,9 +1179,9 @@ function saveRemedialSetting() {
         setTimeout(() => { if (msg) msg.style.display = 'none'; }, 2500);
     }
     if (typeof sfxCorrect === 'function') sfxCorrect();
-    showToast(val === 'enabled' 
-        ? 'Mode Remedial Cerdas: DIAKTIFKAN 🟢 (Siswa dapat mengulang butir salah)' 
-        : 'Mode Remedial Cerdas: DINONAKTIFKAN 🔴 (Fitur remedial disembunyikan)', 
+    showToast(val === 'enabled'
+        ? 'Mode Remedial Cerdas: DIAKTIFKAN 🟢 (Siswa dapat mengulang butir salah)'
+        : 'Mode Remedial Cerdas: DINONAKTIFKAN 🔴 (Fitur remedial disembunyikan)',
         val === 'enabled' ? '✅' : 'ℹ️'
     );
 
@@ -1207,7 +1207,7 @@ function loadFullscreenSetting() {
     try {
         const v = localStorage.getItem(FULLSCREEN_SETTING_KEY);
         if (v === 'opsional') return 'opsional';
-    } catch(e) {}
+    } catch (e) { }
     return 'wajib'; // Default: Wajib Fullscreen Lockdown
 }
 window.loadFullscreenSetting = loadFullscreenSetting;
@@ -1228,9 +1228,9 @@ function saveFullscreenSetting() {
         setTimeout(() => { if (msg) msg.style.display = 'none'; }, 2500);
     }
     if (typeof sfxCorrect === 'function') sfxCorrect();
-    showToast(val === 'wajib' 
-        ? 'Kunci Layar Penuh: DIWAJIBKAN 🟢 (Enforced Fullscreen Lockdown Aktif)' 
-        : 'Kunci Layar Penuh: BEBAS / LATIHAN ⚪ (Siswa boleh tanpa fullscreen)', 
+    showToast(val === 'wajib'
+        ? 'Kunci Layar Penuh: DIWAJIBKAN 🟢 (Enforced Fullscreen Lockdown Aktif)'
+        : 'Kunci Layar Penuh: BEBAS / LATIHAN ⚪ (Siswa boleh tanpa fullscreen)',
         val === 'wajib' ? '🖥️' : 'ℹ️'
     );
 
@@ -1256,7 +1256,7 @@ function loadReviewReleaseSetting() {
     try {
         const v = localStorage.getItem(REVIEW_RELEASE_SETTING_KEY);
         if (v) return v;
-    } catch(e) {}
+    } catch (e) { }
     return 'locked'; // Default: Ditunda demi keamanan & integritas ujian bersama
 }
 window.loadReviewReleaseSetting = loadReviewReleaseSetting;
@@ -1277,9 +1277,9 @@ function saveReviewReleaseSetting() {
         setTimeout(() => { if (msg) msg.style.display = 'none'; }, 2500);
     }
     if (typeof sfxCorrect === 'function') sfxCorrect();
-    showToast(val === 'locked' 
-        ? 'Rapor & Kunci Pembahasan: DITUNDA 🔒 (Kunci dirahasiakan sampai seluruh ujian selesai)' 
-        : 'Rapor & Kunci Pembahasan: DIBUKA 🟢 (Siswa bebas melihat analisis butir soal)', 
+    showToast(val === 'locked'
+        ? 'Rapor & Kunci Pembahasan: DITUNDA 🔒 (Kunci dirahasiakan sampai seluruh ujian selesai)'
+        : 'Rapor & Kunci Pembahasan: DIBUKA 🟢 (Siswa bebas melihat analisis butir soal)',
         val === 'locked' ? '🔒' : '📋'
     );
 
@@ -1309,7 +1309,7 @@ function loadDemoVisibilitySetting() {
         }
         const v = localStorage.getItem(DEMO_VISIBILITY_STORAGE_KEY);
         if (v === 'show') return 'show';
-    } catch(e) {}
+    } catch (e) { }
     return 'hide'; // Default: disembunyikan agar siswa hanya melihat kelas resmi X E 1 - X E 6
 }
 window.loadDemoVisibilitySetting = loadDemoVisibilitySetting;
@@ -1349,7 +1349,7 @@ function saveDemoVisibilitySetting(val, broadcast = true) {
     const settingVal = val || 'hide';
     try {
         localStorage.setItem(DEMO_VISIBILITY_STORAGE_KEY, settingVal);
-    } catch(e) {}
+    } catch (e) { }
 
     applyDemoVisibilitySetting(settingVal);
 
@@ -1416,7 +1416,7 @@ function saveDemoAntiCheatSetting(val = null, broadcast = true) {
     const normalized = (settingVal === 'bypass') ? 'bypass' : 'enabled';
     try {
         localStorage.setItem(DEMO_ANTICHEAT_KEY, normalized);
-    } catch (e) {}
+    } catch (e) { }
     if (sel) sel.value = normalized;
     const msg = document.getElementById('demo-anticheat-saved-msg');
     if (msg) {
@@ -1495,7 +1495,7 @@ function getPendingCheatApprovalItems() {
                 lockedAt: recTs || Date.now()
             });
         });
-    } catch (e) {}
+    } catch (e) { }
 
     return Array.from(itemsMap.values()).sort((a, b) => (Number(b.lockedAt) || 0) - (Number(a.lockedAt) || 0));
 }
@@ -1582,7 +1582,7 @@ async function approveStudentContinueQuiz(approvalKey, sName, sClass, modId) {
         const approvals = (typeof loadLocalTeacherApprovals === 'function') ? loadLocalTeacherApprovals() : {};
         approvals[key] = approvalPayload;
         localStorage.setItem('quizmaster_cloud_teacher_approvals', JSON.stringify(approvals));
-    } catch (e) {}
+    } catch (e) { }
 
     // Hapus catatan skor 0 diskualifikasi agar siswa tidak terblokir batas pengerjaan
     try {
@@ -1596,7 +1596,7 @@ async function approveStudentContinueQuiz(approvalKey, sName, sClass, modId) {
         };
         const updated = loadRecords().filter(r => !matchFn(r));
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    } catch (e) {}
+    } catch (e) { }
 
     if (typeof saveCloudSharedState === 'function') {
         try {
@@ -1604,7 +1604,7 @@ async function approveStudentContinueQuiz(approvalKey, sName, sClass, modId) {
                 teacherApprovals: { [key]: approvalPayload },
                 cheatLockRequests: { [key]: resolvedLock }
             });
-        } catch (e) {}
+        } catch (e) { }
     }
 
     if (typeof sfxCorrect === 'function') sfxCorrect();
@@ -1649,7 +1649,7 @@ async function rejectStudentContinueQuiz(approvalKey, sName, sClass, modId) {
         const approvals = (typeof loadLocalTeacherApprovals === 'function') ? loadLocalTeacherApprovals() : {};
         approvals[key] = rejectionPayload;
         localStorage.setItem('quizmaster_cloud_teacher_approvals', JSON.stringify(approvals));
-    } catch (e) {}
+    } catch (e) { }
 
     if (typeof saveCloudSharedState === 'function') {
         try {
@@ -1657,7 +1657,7 @@ async function rejectStudentContinueQuiz(approvalKey, sName, sClass, modId) {
                 teacherApprovals: { [key]: rejectionPayload },
                 cheatLockRequests: { [key]: resolvedLock }
             });
-        } catch (e) {}
+        } catch (e) { }
     }
 
     if (typeof sfxClick === 'function') sfxClick();
@@ -1674,7 +1674,7 @@ async function refreshTeacherApprovalQueue() {
         try {
             const state = await fetchCloudSharedState();
             if (state && typeof state === 'object') applyCloudSharedStateToLocal(state);
-        } catch (e) {}
+        } catch (e) { }
     }
     renderTeacherApprovalQueue();
     if (typeof showToast === 'function') showToast('🔄 Daftar persetujuan anti-cheat diperbarui.', '🛡️');
@@ -1694,7 +1694,7 @@ function loadExamTokenSetting() {
             localStorage.setItem(EXAM_TOKEN_CODE_KEY, code);
         }
         return { mode, code: code.toUpperCase() };
-    } catch(e) {
+    } catch (e) {
         return { mode: 'disabled', code: 'TIK-101' };
     }
 }
@@ -1737,7 +1737,7 @@ function saveExamTokenSetting(broadcast = true) {
     try {
         localStorage.setItem(EXAM_TOKEN_MODE_KEY, mode);
         localStorage.setItem(EXAM_TOKEN_CODE_KEY, code);
-    } catch(e) {}
+    } catch (e) { }
 
     applyExamTokenSetting(mode, code);
 
@@ -1754,8 +1754,8 @@ function saveExamTokenSetting(broadcast = true) {
 
     if (typeof showToast === 'function') {
         showToast(
-            mode === 'enabled' 
-                ? `🔑 Token Ujian DIAKTIFKAN: "${code}". Tuliskan token ini di papan tulis kelas!` 
+            mode === 'enabled'
+                ? `🔑 Token Ujian DIAKTIFKAN: "${code}". Tuliskan token ini di papan tulis kelas!`
                 : '⚪ Token Ujian DINONAKTIFKAN (Siswa bebas masuk langsung).',
             mode === 'enabled' ? '🔑' : '⚪'
         );
@@ -1790,7 +1790,7 @@ function loadActiveExamModuleSetting() {
     try {
         const v = localStorage.getItem('quizmaster_active_exam_module_mode');
         if (v) return v;
-    } catch(e) {}
+    } catch (e) { }
     return 'all'; // Default: semua modul kuis langsung tampil dan bisa dikerjakan siswa
 }
 window.loadActiveExamModuleSetting = loadActiveExamModuleSetting;
@@ -1845,8 +1845,8 @@ function saveCustomVisibleModules() {
         if (window.QuizManager && typeof QuizManager.setActiveModuleId === 'function') {
             QuizManager.setActiveModuleId(selectedIds[0], false);
         }
-        try { sessionStorage.removeItem('user_chosen_module_id'); } catch (e) {}
-    } catch (e) {}
+        try { sessionStorage.removeItem('user_chosen_module_id'); } catch (e) { }
+    } catch (e) { }
 
     const sel = document.getElementById('setting-active-exam-module');
     if (sel) sel.value = 'custom';
@@ -1896,8 +1896,8 @@ function saveActiveExamModuleSetting(val) {
         if (window.QuizManager && typeof QuizManager.setActiveModuleId === 'function') {
             QuizManager.setActiveModuleId(mode === 'all' ? defaultModuleId : mode, false);
         }
-        try { sessionStorage.removeItem('user_chosen_module_id'); } catch(e) {}
-    } catch(e) {}
+        try { sessionStorage.removeItem('user_chosen_module_id'); } catch (e) { }
+    } catch (e) { }
 
     const msg = document.getElementById('active-module-saved-msg');
     if (msg) {
@@ -1906,8 +1906,8 @@ function saveActiveExamModuleSetting(val) {
     }
     if (typeof sfxCorrect === 'function') sfxCorrect();
 
-    const label = mode === 'modul_jaringan_keamanan' 
-        ? '🛡️ Hanya Modul Keamanan Jaringan (Kuis lain disembunyikan)' 
+    const label = mode === 'modul_jaringan_keamanan'
+        ? '🛡️ Hanya Modul Keamanan Jaringan (Kuis lain disembunyikan)'
         : (mode === 'modul_hki_profesi_budaya'
             ? '⚖️ Hanya Modul Teknologi, Budaya & HKI (Kuis lain disembunyikan)'
             : (mode === 'modul_etika_privasi_keamanan'
@@ -1920,7 +1920,7 @@ function saveActiveExamModuleSetting(val) {
 
     // ☁️ Sinkronkan ke Cloud Supabase agar berlaku serempak di HP semua siswa
     if (typeof saveCloudSharedState === 'function') {
-        saveCloudSharedState({ 
+        saveCloudSharedState({
             activeExamModuleMode: mode,
             activeModuleId: (mode === 'all' ? 'modul_jaringan_keamanan' : mode)
         });
@@ -1992,7 +1992,7 @@ window.syncCheatToleranceUi = syncCheatToleranceUi;
 
 function _commitCheatTolerance(val) {
     const clamped = Math.max(0, Math.min(50, parseInt(val, 10) || 0));
-    try { localStorage.setItem(CHEAT_TOLERANCE_KEY, String(clamped)); } catch (e) {}
+    try { localStorage.setItem(CHEAT_TOLERANCE_KEY, String(clamped)); } catch (e) { }
     syncCheatToleranceUi(clamped);
     const msg = document.getElementById('cheat-tolerance-saved-msg');
     if (msg) {
@@ -2053,7 +2053,7 @@ function updateApplyButtonState(currentMode) {
     if (!btn) return;
     const mode = currentMode || loadActiveExamModuleSetting();
     const filter = window.currentDashboardModuleFilter || localStorage.getItem('quizmaster_dashboard_module_filter') || 'all';
-    
+
     if (mode === filter && mode === 'all') {
         btn.innerHTML = `✅ Semua Modul Sudah Dibuka`;
         btn.style.background = 'linear-gradient(135deg, #059669, #10b981)';
@@ -2089,7 +2089,7 @@ function loadAccessSettings() {
             }
             return saved;
         }
-    } catch(e) {}
+    } catch (e) { }
     const defaultClasses = ['X E 1', 'X E 2', 'X E 3', 'X E 4', 'X E 5', 'X E 6'];
     const initialOverrides = {};
     const initialManualOpen = {};
@@ -2167,7 +2167,7 @@ function checkClassAccess(cls, moduleId) {
     const accessSettings = loadAccessSettings();
     const now = new Date();
     const currentDay = now.getDay();
-    const currentTimeStr = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+    const currentTimeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
     const nowFullStr = `${getDayName(currentDay)}, ${currentTimeStr} WIB`;
     const schedule = getClassSchedule(cls);
 
@@ -2260,11 +2260,11 @@ function checkClassAccess(cls, moduleId) {
                 reason: `Kuis aktif dengan durasi pengerjaan (tersisa ~${minsLeft} menit s.d ${accessSettings.deadlineEndStr || 'tenggat'})`
             };
         } else {
-            return { 
-                allowed: false, 
-                schedule: schedule, 
-                reason: `Batas durasi kuis telah berakhir (${accessSettings.deadlineEndStr || 'waktu habis'})`, 
-                currentInfo: nowFullStr 
+            return {
+                allowed: false,
+                schedule: schedule,
+                reason: `Batas durasi kuis telah berakhir (${accessSettings.deadlineEndStr || 'waktu habis'})`,
+                currentInfo: nowFullStr
             };
         }
     }
@@ -2295,21 +2295,21 @@ function checkClassAccess(cls, moduleId) {
         if (classOverride === true || manualOpen === true) {
             return { allowed: true, isManualOpen: true, reason: 'Kelas ini dibuka manual oleh Guru' };
         }
-        return { 
-            allowed: false, 
-            schedule: schedule, 
+        return {
+            allowed: false,
+            schedule: schedule,
             currentInfo: nowFullStr,
-            reason: 'Kelas ini sedang dikunci oleh Guru' 
+            reason: 'Kelas ini sedang dikunci oleh Guru'
         };
     }
 
     // 8. Mode Always Open & Default SMAN 4 Padang:
     // Seluruh 6 kelas resmi (X E 1 - X E 6) bebas mengerjakan kapanpun guru memberikan ujian,
     // TIDAK PERNAH terblokir otomatis di tengah jalan kecuali guru secara sengaja menekan 'Kunci'.
-    return { 
-        allowed: true, 
-        isManualOpen: true, 
-        reason: 'Kuis dibuka untuk kelas resmi SMAN 4 Padang oleh Guru' 
+    return {
+        allowed: true,
+        isManualOpen: true,
+        reason: 'Kuis dibuka untuk kelas resmi SMAN 4 Padang oleh Guru'
     };
 }
 window.checkClassAccess = checkClassAccess;
@@ -2322,8 +2322,8 @@ function setAccessMode(mode) {
         const classes = ['X E 1', 'X E 2', 'X E 3', 'X E 4', 'X E 5', 'X E 6'];
         if (!settings.manualOpenedClasses) settings.manualOpenedClasses = {};
         if (!settings.classOverrides) settings.classOverrides = {};
-        classes.forEach(c => { 
-            settings.manualOpenedClasses[c] = true; 
+        classes.forEach(c => {
+            settings.manualOpenedClasses[c] = true;
             settings.classOverrides[c] = true;
         });
     }
@@ -2385,7 +2385,7 @@ function updateAccessControlUI() {
     }
     if (settings.mode === 'deadline' && settings.deadlineTimestamp) {
         const d = new Date(settings.deadlineTimestamp);
-        const timeStr = `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+        const timeStr = `${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}`;
         const txt = document.getElementById('deadline-status-text');
         if (txt) {
             const isExpired = Date.now() > settings.deadlineTimestamp;
@@ -2554,14 +2554,14 @@ function toggleAllClasses(open) {
 
     if (open) {
         settings.mode = 'always_open';
-        classes.forEach(c => { 
-            settings.classOverrides[c] = true; 
+        classes.forEach(c => {
+            settings.classOverrides[c] = true;
             settings.manualOpenedClasses[c] = true;
         });
     } else {
         settings.mode = 'manual';
-        classes.forEach(c => { 
-            settings.classOverrides[c] = false; 
+        classes.forEach(c => {
+            settings.classOverrides[c] = false;
             delete settings.manualOpenedClasses[c];
         });
     }
@@ -2709,7 +2709,7 @@ function reconstructStudentAnswers(record) {
     const studentAnsList = record.studentAnswers || record.answers || [];
 
     const totalQ = activeQuestions.length > 0 ? activeQuestions.length : (record.total || 20);
-    const expectedCorrect = record.correct !== undefined 
+    const expectedCorrect = record.correct !== undefined
         ? Math.max(0, Math.min(totalQ, Number(record.correct)))
         : (record.score !== undefined ? Math.max(0, Math.min(totalQ, Math.round((Number(record.score) / 100) * totalQ))) : totalQ);
     const wrongNeeded = Math.max(0, totalQ - expectedCorrect);
@@ -2733,7 +2733,7 @@ function reconstructStudentAnswers(record) {
         const isRight = !isWrong;
         const correctOriginals = Array.isArray(q.answer) ? q.answer : [q.answer !== undefined ? q.answer : 0];
         const correctText = correctOriginals.map(i => (q.options && q.options[i]) || `Opsi ${i}`);
-        
+
         let selectedIndices = [];
         let selectedText = [];
 
@@ -2796,8 +2796,8 @@ function switchStudentDetailAttempt(type) {
         return;
     }
 
-    const targetRecord = type === 'original' 
-        ? currentOriginalRecordForExamined 
+    const targetRecord = type === 'original'
+        ? currentOriginalRecordForExamined
         : currentRemedialRecordForExamined;
 
     if (targetRecord) {
@@ -2896,11 +2896,11 @@ function renderExaminedRecordView(record, attemptType = 'remedial') {
             <div>
                 <div style="font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase;">Integritas & Anti-Cheat</div>
                 <div style="font-weight: 800; font-size: 0.82rem; color: ${isCheated ? 'var(--danger)' : (tabSwitchCount > 0 ? '#fbbf24' : 'var(--success)')};">
-                    ${isCheated 
-                        ? `🚨 Diskualifikasi (${tabSwitchCount}x Keluar/Split Tab)` 
-                        : (tabSwitchCount > 0 
-                            ? `⚠️ Terdeteksi ${tabSwitchCount}x Keluar Tab` 
-                            : '🛡️ Bersih (0x Keluar Tab)')}
+                    ${isCheated
+                ? `🚨 Diskualifikasi (${tabSwitchCount}x Keluar/Split Tab)`
+                : (tabSwitchCount > 0
+                    ? `⚠️ Terdeteksi ${tabSwitchCount}x Keluar Tab`
+                    : '🛡️ Bersih (0x Keluar Tab)')}
                 </div>
             </div>
         `;
@@ -3205,15 +3205,15 @@ function renderStudentDetailQuestions() {
 
         const diffStr = item.difficulty === 'Easy' ? '🟢 Mudah' : (item.difficulty === 'Hard' ? '🔴 Sulit' : '🟡 Sedang');
         const diffClass = item.difficulty === 'Easy' ? 'diff-easy' : (item.difficulty === 'Hard' ? 'diff-hard' : 'diff-medium');
-        
-        const statusBadge = item.isCorrect 
+
+        const statusBadge = item.isCorrect
             ? '<span class="kkm-pill passed" style="font-size: 0.75rem; padding: 3px 8px; font-weight: 800;">✅ JAWABAN BENAR (+1 POIN)</span>'
             : '<span class="kkm-pill remedial" style="font-size: 0.75rem; padding: 3px 8px; font-weight: 800;">❌ JAWABAN SALAH (0 POIN)</span>';
 
         const activeQ = getActiveQuizData();
         const optList = item.options || (activeQ[item.qIndex] ? activeQ[item.qIndex].options : []);
         let optionsBreakdownHtml = '<div style="display: flex; flex-direction: column; gap: 6px; margin: 12px 0;">';
-        
+
         optList.forEach((optText, optIdx) => {
             const isSelected = item.selectedIndices && item.selectedIndices.includes(optIdx);
             const isCorrectKey = item.correctIndices && item.correctIndices.includes(optIdx);
@@ -3243,7 +3243,7 @@ function renderStudentDetailQuestions() {
             optionsBreakdownHtml += `
                 <div style="display: flex; justify-content: space-between; align-items: center; background: ${optBg}; border: 1px solid ${optBorder}; border-radius: 8px; padding: 8px 12px; font-size: 0.84rem; color: ${optColor}; gap: 8px;">
                     <div style="display: flex; align-items: flex-start; gap: 8px; flex: 1;">
-                        <span style="font-weight: 800; font-family: var(--font-mono); color: var(--accent);">${letters[optIdx] || (optIdx+1)}.</span>
+                        <span style="font-weight: 800; font-family: var(--font-mono); color: var(--accent);">${letters[optIdx] || (optIdx + 1)}.</span>
                         <span style="line-height: 1.4;">${escapeHtml(optText)}</span>
                     </div>
                     <div style="white-space: nowrap;">${tag}</div>
@@ -3299,9 +3299,9 @@ function renderStudentDetailQuestions() {
                 <!-- Student's Choice -->
                 <div style="background: ${item.isCorrect ? 'rgba(16,185,129,0.08)' : 'rgba(244,63,94,0.08)'}; border: 1px solid ${item.isCorrect ? 'rgba(16,185,129,0.3)' : 'rgba(244,63,94,0.3)'}; border-radius: 10px; padding: 10px 12px;">
                     <div style="font-size: 0.75rem; font-weight: 800; color: ${item.isCorrect ? 'var(--success)' : '#fb7185'}; text-transform: uppercase; margin-bottom: 4px;">
-                        ${item.isCorrect 
-                            ? (item.hasRealAnswer === false ? '✔️ Jawaban Siswa Tercatat Sesuai Kunci (Benar):' : '✔️ Jawaban Yang Dipilih Siswa (Benar):') 
-                            : (item.hasRealAnswer === false ? '❌ Catatan Jawaban Siswa (Pilihan Opsi Tidak Tersimpan):' : '❌ Jawaban Yang Dipilih Siswa (Salah):')}
+                        ${item.isCorrect
+                ? (item.hasRealAnswer === false ? '✔️ Jawaban Siswa Tercatat Sesuai Kunci (Benar):' : '✔️ Jawaban Yang Dipilih Siswa (Benar):')
+                : (item.hasRealAnswer === false ? '❌ Catatan Jawaban Siswa (Pilihan Opsi Tidak Tersimpan):' : '❌ Jawaban Yang Dipilih Siswa (Salah):')}
                     </div>
                     <div style="font-size: 0.88rem; font-weight: 700; color: ${item.isCorrect ? '#34d399' : '#fda4af'}; line-height: 1.4;">
                         ${studentAnsStr}
@@ -3473,7 +3473,7 @@ function selectModuleSegment(moduleId, syncToStudents = false) {
     window.currentDashboardModuleFilter = moduleId;
     try {
         localStorage.setItem('quizmaster_dashboard_module_filter', moduleId);
-    } catch(e) {}
+    } catch (e) { }
 
     const filterModuleEl = document.getElementById('filter-module');
     if (filterModuleEl) {
@@ -3588,7 +3588,7 @@ let currentWaReminderCategory = 'all';
 function setWaReminderCategory(category) {
     if (typeof sfxClick === 'function') sfxClick();
     currentWaReminderCategory = category || 'all';
-    
+
     // Update active button state
     ['all', 'unsubmitted', 'remedial'].forEach(cat => {
         const btn = document.getElementById(`btn-wa-cat-${cat}`);
@@ -3677,8 +3677,8 @@ function updateWaReminderPreview() {
     const selectedClass = classSelect ? classSelect.value : 'all';
     const selectedModule = modSelect ? modSelect.value : 'all';
 
-    const classes = (selectedClass === 'all') 
-        ? ['X E 1', 'X E 2', 'X E 3', 'X E 4', 'X E 5', 'X E 6'] 
+    const classes = (selectedClass === 'all')
+        ? ['X E 1', 'X E 2', 'X E 3', 'X E 4', 'X E 5', 'X E 6']
         : [selectedClass];
     const showMods = (selectedModule === 'all');
     const modLabel = id => (WA_REMINDER_MODULES.find(m => m.id === id) || { label: id }).label;
@@ -3824,7 +3824,7 @@ function copyWaReminderText() {
         try {
             document.execCommand('copy');
             if (typeof showToast === 'function') showToast('Pesan WhatsApp berhasil disalin ke clipboard.', '✓');
-        } catch(e) {
+        } catch (e) {
             if (typeof showToast === 'function') showToast('Gagal menyalin otomatis, silakan salin manual dari kotak pratinjau.', '⚠️');
         }
         document.body.removeChild(ta);
@@ -3850,7 +3850,7 @@ function openWhatsAppWithReminder() {
 
     // 1. Salin teks ke clipboard terlebih dahulu sebagai jaminan cadangan
     if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).catch(() => {});
+        navigator.clipboard.writeText(text).catch(() => { });
     }
 
     // 2. Buka link WhatsApp Web / App
@@ -3872,7 +3872,7 @@ function copyUnsubmittedStudentsList() {
     const filterModule = window.currentDashboardModuleFilter || 'all';
     const allRecords = loadRecords();
     const classes = filterClass === 'all' ? ['X E 1', 'X E 2', 'X E 3', 'X E 4', 'X E 5', 'X E 6'] : [filterClass];
-    
+
     const unsubmitted = [];
     classes.forEach(c => {
         const roster = (typeof STUDENT_ROSTER !== 'undefined' && STUDENT_ROSTER[c]) ? STUDENT_ROSTER[c] : [];
@@ -3921,7 +3921,7 @@ function copyUnsubmittedStudentsList() {
         try {
             document.execCommand('copy');
             showToast(`Berhasil menyalin ${unsubmitted.length} siswa belum ujian.`, '✓');
-        } catch(e) {
+        } catch (e) {
             showToast('Gagal menyalin teks otomatis.', '⚠️');
         }
         document.body.removeChild(ta);
@@ -4074,7 +4074,7 @@ function renderDashboard() {
 
             if (filterModuleEl.value !== selectedValue) filterModuleEl.value = selectedValue;
             window.currentDashboardModuleFilter = selectedValue;
-            try { localStorage.setItem('quizmaster_dashboard_module_filter', selectedValue); } catch (e) {}
+            try { localStorage.setItem('quizmaster_dashboard_module_filter', selectedValue); } catch (e) { }
         };
 
         // Opsi inti tersedia langsung tanpa menunggu jaringan/QuizManager.
@@ -4124,8 +4124,8 @@ function renderDashboard() {
     updateAccessControlUI();
 
     // 1. Kumpulkan data siswa terdaftar dari Roster Resmi (6 Kelas X E 1 - X E 6) atau KELAS DEMO
-    const isDemoFilter = (typeof isClassEquivalent === 'function') 
-        ? isClassEquivalent(filterClass, 'KELAS DEMO') 
+    const isDemoFilter = (typeof isClassEquivalent === 'function')
+        ? isClassEquivalent(filterClass, 'KELAS DEMO')
         : (filterClass === 'KELAS DEMO');
 
     const allClasses = ['X E 1', 'X E 2', 'X E 3', 'X E 4', 'X E 5', 'X E 6'];
@@ -4257,7 +4257,7 @@ function renderDashboard() {
 
         roster.forEach(studentName => {
             const cleanName = studentName.trim().toLowerCase();
-            const nameMatches = (typeof isNameEquivalent === 'function') 
+            const nameMatches = (typeof isNameEquivalent === 'function')
                 ? (recName) => isNameEquivalent(recName, studentName)
                 : (recName) => (recName || '').trim().toLowerCase() === cleanName;
 
@@ -4384,6 +4384,85 @@ function renderDashboard() {
         });
     });
 
+    // 🌐 SKALA 50.000+ USER: Sertakan pula siswa pengirim dari cloud yang berada di luar daftar statis 216 siswa
+    // agar nilai apa pun yang sudah masuk ke database tidak pernah tersembunyi di Dasbor Guru.
+    if (!isDemoFilter && activePoolRecords.length > 0) {
+        const matchedKeys = new Set();
+        rosterStudentItems.forEach(item => {
+            const clsNorm = normClsFast(item.class);
+            matchedKeys.add(`${clsNorm}|${String(item.name || '').trim().toLowerCase()}`);
+        });
+        const extraByStudent = new Map();
+        for (let idx = 0; idx < activePoolRecords.length; idx++) {
+            const r = activePoolRecords[idx];
+            if (!r || !r.name) continue;
+            const clsRaw = r.class || '-';
+            const clsNorm = normClsFast(clsRaw);
+            const nm = String(r.name).trim();
+            const nmLow = nm.toLowerCase();
+            if (matchedKeys.has(`${clsNorm}|${nmLow}`)) continue;
+            const alreadyInRoster = rosterStudentItems.some(it =>
+                normClsFast(it.class) === clsNorm &&
+                (typeof isNameEquivalent === 'function' ? isNameEquivalent(it.name, nm) : String(it.name || '').trim().toLowerCase() === nmLow)
+            );
+            if (alreadyInRoster) {
+                matchedKeys.add(`${clsNorm}|${nmLow}`);
+                continue;
+            }
+            const extraKey = `${clsNorm}|${nmLow}`;
+            if (!extraByStudent.has(extraKey)) extraByStudent.set(extraKey, { name: nm, class: clsRaw, list: [] });
+            extraByStudent.get(extraKey).list.push(r);
+        }
+        extraByStudent.forEach(({ name: sName, class: sCls, list }) => {
+            const modOf = (rec) => (typeof normalizeModuleId === 'function') ? normalizeModuleId(rec.moduleId, rec.id, rec.date) : (rec.moduleId || modFaktaId);
+            const bestFor = (mId) => list.filter(rec => modOf(rec) === mId).sort(byScoreDesc);
+            const attemptsFakta = bestFor(modFaktaId);
+            const attemptsJaringan = bestFor(modJaringanId);
+            const attemptsPanduan = bestFor(modPanduanId);
+            const attemptsPrivasi = bestFor(modPrivasiId);
+            const attemptsTryout = bestFor(modTryoutId);
+            const bestFakta = attemptsFakta[0] || null;
+            const bestJaringan = attemptsJaringan[0] || null;
+            const bestPanduan = attemptsPanduan[0] || null;
+            const bestPrivasi = attemptsPrivasi[0] || null;
+            const bestTryout = attemptsTryout[0] || null;
+            const completedScores = [bestFakta, bestJaringan, bestTryout, bestPanduan, bestPrivasi].filter(Boolean).map(x => x.score);
+            const avgExtra = completedScores.length > 0 ? Math.round(completedScores.reduce((a, b) => a + b, 0) / completedScores.length) : -1;
+            let hasSubmitted = false, activeRecord = null, activeScore = -1, activeAttempts = 0, activeTimestamp = 0;
+            if (isTryoutView) {
+                hasSubmitted = !!bestTryout; activeRecord = bestTryout; activeScore = bestTryout ? bestTryout.score : -1; activeAttempts = attemptsTryout.length; activeTimestamp = bestTryout ? (bestTryout.timestamp || 0) : 0;
+            } else if (filterModule !== 'all') {
+                const attemptsMod = bestFor(filterModule);
+                const bestMod = attemptsMod[0] || null;
+                hasSubmitted = !!bestMod; activeRecord = bestMod; activeScore = bestMod ? bestMod.score : -1; activeAttempts = attemptsMod.length; activeTimestamp = bestMod ? (bestMod.timestamp || 0) : 0;
+            } else {
+                hasSubmitted = list.length > 0;
+                activeRecord = bestTryout || bestPrivasi || bestPanduan || bestJaringan || bestFakta || list[0] || null;
+                activeScore = avgExtra;
+                activeAttempts = list.length;
+                activeTimestamp = activeRecord ? (activeRecord.timestamp || 0) : 0;
+            }
+            if (!hasSubmitted && filterModule !== 'all') return;
+            rosterStudentItems.push({
+                name: sName,
+                class: sCls,
+                hasSubmitted,
+                record: activeRecord,
+                attemptsCount: activeAttempts,
+                score: activeScore,
+                timestamp: activeTimestamp,
+                hasFakta: !!bestFakta, recordFakta: bestFakta, scoreFakta: bestFakta ? bestFakta.score : null,
+                hasJaringan: !!bestJaringan, recordJaringan: bestJaringan, scoreJaringan: bestJaringan ? bestJaringan.score : null,
+                hasPanduan: !!bestPanduan, recordPanduan: bestPanduan, scorePanduan: bestPanduan ? bestPanduan.score : null,
+                hasPrivasi: !!bestPrivasi, recordPrivasi: bestPrivasi, scorePrivasi: bestPrivasi ? bestPrivasi.score : null,
+                hasTryout: !!bestTryout, recordTryout: bestTryout, scoreTryout: bestTryout ? bestTryout.score : null,
+                topicBreakdown: bestTryout ? bestTryout.topicBreakdown : null,
+                completionStatus: (bestFakta && bestJaringan) ? 'both' : (bestFakta ? 'only_fakta' : (bestJaringan ? 'only_jaringan' : 'none')),
+                avgScore: avgExtra
+            });
+        });
+    }
+
     // 2. Hitung Agregasi Metrik Status Pengerjaan
     const totalEnrolled = rosterStudentItems.length;
     const countBoth = rosterStudentItems.filter(s => s.completionStatus === 'both').length;
@@ -4442,7 +4521,7 @@ function renderDashboard() {
     if (elHighest) elHighest.textContent = highestScore;
     if (elLowest) elLowest.textContent = lowestScore;
     if (elLulus) {
-        elLulus.innerHTML = `${lulusCount} <span style="font-size: 0.95rem; color: var(--text-muted); font-weight: 500;">(${doneCount > 0 ? Math.round((lulusCount/doneCount)*100) : 0}%)</span>`;
+        elLulus.innerHTML = `${lulusCount} <span style="font-size: 0.95rem; color: var(--text-muted); font-weight: 500;">(${doneCount > 0 ? Math.round((lulusCount / doneCount) * 100) : 0}%)</span>`;
     }
 
     // 3. Render Badges Rekap Kelas (X E 1 s.d X E 6)
@@ -4455,8 +4534,8 @@ function renderDashboard() {
             const submittedInClass = inClass.filter(s => s.hasSubmitted);
             const countDone = submittedInClass.length;
             const scoresInClass = submittedInClass.map(s => s.score).filter(s => s >= 0);
-            const avg = scoresInClass.length > 0 
-                ? Math.round(scoresInClass.reduce((a, b) => a + b, 0) / scoresInClass.length) 
+            const avg = scoresInClass.length > 0
+                ? Math.round(scoresInClass.reduce((a, b) => a + b, 0) / scoresInClass.length)
                 : '-';
             const isSelected = filterClass === cls;
             const pct = Math.round((countDone / totalInClass) * 100);
@@ -4474,9 +4553,9 @@ function renderDashboard() {
                 <div style="font-family: var(--font-mono); font-weight: 800; font-size: 1.15rem; margin: 3px 0;">${countDone} <span style="font-size:0.75rem; color:var(--text-muted); font-weight:500;">/ ${totalInClass}</span></div>
                 <div style="color: ${pct === 100 ? 'var(--success)' : 'var(--text-muted)'}; font-size: 0.72rem; font-weight: 700;">${pct}% · avg ${avg}</div>
             `;
-            badge.onclick = () => { 
-                document.getElementById('filter-class').value = isSelected ? 'all' : cls; 
-                renderDashboard(); 
+            badge.onclick = () => {
+                document.getElementById('filter-class').value = isSelected ? 'all' : cls;
+                renderDashboard();
             };
             classBreakdown.appendChild(badge);
         });
@@ -4536,7 +4615,7 @@ function renderDashboard() {
             demoRoster.forEach(studentName => {
                 const sNameLower = studentName.toLowerCase();
                 if (sNameLower.includes(searchName) || searchName.includes('demo')) {
-                    const nameMatches = (typeof isNameEquivalent === 'function') 
+                    const nameMatches = (typeof isNameEquivalent === 'function')
                         ? (recName) => isNameEquivalent(recName, studentName)
                         : (recName) => (recName || '').trim().toLowerCase() === sNameLower;
 
@@ -4718,8 +4797,20 @@ function renderDashboard() {
                 </tr>
             `;
         } else {
+            // Skala 50.000+ user: jaga DOM tetap ringan dengan windowing maksimal 250 baris per halaman
+            const pageSize = 250;
+            const totalRows = displayList.length;
+            const totalPages = Math.max(1, Math.ceil(totalRows / pageSize));
+            const showAllMode = !!window._dashShowAllRows || totalRows <= pageSize;
+            const curPage = Math.max(1, Math.min(totalPages, Number(window._dashRenderPage) || 1));
+            window._dashRenderPage = curPage;
+            const sliceStart = showAllMode ? 0 : (curPage - 1) * pageSize;
+            const sliceEnd = showAllMode ? totalRows : Math.min(totalRows, sliceStart + pageSize);
+            const pagedDisplayList = showAllMode ? displayList : displayList.slice(sliceStart, sliceEnd);
+
             const tbodyRowsHtml = [];
-            displayList.forEach((item, i) => {
+            pagedDisplayList.forEach((item, localIdx) => {
+                const i = sliceStart + localIdx;
                 let rowStyle = '';
                 let rowInnerHtml = '';
 
@@ -4752,9 +4843,9 @@ function renderDashboard() {
                             }
                             const t = tb[topicKey];
                             const tScore = (t.score !== undefined) ? t.score : Math.round((t.correct / (t.total || 10)) * 100);
-                            const bgStyle = tScore >= 80 
-                                ? 'background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.4); color: #34d399;' 
-                                : (tScore >= 60 
+                            const bgStyle = tScore >= 80
+                                ? 'background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.4); color: #34d399;'
+                                : (tScore >= 60
                                     ? 'background: rgba(56,189,248,0.15); border: 1px solid rgba(56,189,248,0.4); color: #38bdf8;'
                                     : 'background: rgba(244,63,94,0.15); border: 1px solid rgba(244,63,94,0.4); color: #fb7185;');
                             return `
@@ -4970,8 +5061,8 @@ function renderDashboard() {
                             ? `<span class="${badgeCls}" title="${escapeHtml(remMeta.title || '')}">${remMeta.label}</span>`
                             : '';
 
-                        const scoreDisplay = r.isCheated 
-                            ? `<span class="score-pill low" style="background: rgba(244,63,94,0.25); border-color: var(--danger); color: #fff;">0 🚨</span>` 
+                        const scoreDisplay = r.isCheated
+                            ? `<span class="score-pill low" style="background: rgba(244,63,94,0.25); border-color: var(--danger); color: #fff;">0 🚨</span>`
                             : `<span class="score-pill ${pillClass}">${r.score}</span> ${remedialBadge}`;
 
                         const statusDisplay = r.isCheated
@@ -4982,8 +5073,8 @@ function renderDashboard() {
                                     ? `<span class="kkm-pill remedial" style="font-weight: 800;" title="${escapeHtml(remMeta.title)}">BELUM TUNTAS (SUDAH REMEDIAL)</span>`
                                     : `<span class="kkm-pill ${isPass ? 'passed' : 'remedial'}">${isPass ? 'LULUS' : 'PERLU REMEDIAL'}</span>`));
 
-                        const attemptsBadge = item.attemptsCount > 1 
-                            ? `<span class="badge-attempts" title="Siswa ini telah mengerjakan ${item.attemptsCount} kali (Menampilkan nilai terbaik)">${item.attemptsCount}x Percobaan</span>` 
+                        const attemptsBadge = item.attemptsCount > 1
+                            ? `<span class="badge-attempts" title="Siswa ini telah mengerjakan ${item.attemptsCount} kali (Menampilkan nilai terbaik)">${item.attemptsCount}x Percobaan</span>`
                             : '';
 
                         let tryoutMiniChip = '';
@@ -5047,6 +5138,28 @@ function renderDashboard() {
 
                 tbodyRowsHtml.push(`<tr${rowStyle}>${rowInnerHtml}</tr>`);
             });
+            if (displayList.length > 250) {
+                const colSpan = isTryoutView ? 13 : (isSingleModuleView ? 9 : 10);
+                const pageSize = 250;
+                const totalPages = Math.max(1, Math.ceil(displayList.length / pageSize));
+                const curPage = Number(window._dashRenderPage) || 1;
+                const showingAll = !!window._dashShowAllRows;
+                tbodyRowsHtml.push(`
+                    <tr id="dash-pagination-row">
+                        <td colspan="${colSpan}" style="text-align:center; padding:12px; background:rgba(99,102,241,0.08);">
+                            <div style="display:flex; gap:8px; justify-content:center; align-items:center; flex-wrap:wrap; font-size:0.82rem;">
+                                <span>📊 Menampilkan <strong>${showingAll ? displayList.length : `${((curPage - 1) * pageSize) + 1}-${Math.min(displayList.length, curPage * pageSize)}`}</strong> dari <strong>${displayList.length}</strong> siswa</span>
+                                ${!showingAll && totalPages > 1 ? `
+                                    <button type="button" class="btn btn-secondary" ${curPage <= 1 ? 'disabled' : ''} onclick="window._dashRenderPage=${Math.max(1, curPage - 1)};renderDashboard();" style="padding:4px 10px;font-size:0.78rem;">◀ Sebelumnya</button>
+                                    <span>Hal ${curPage}/${totalPages}</span>
+                                    <button type="button" class="btn btn-secondary" ${curPage >= totalPages ? 'disabled' : ''} onclick="window._dashRenderPage=${Math.min(totalPages, curPage + 1)};renderDashboard();" style="padding:4px 10px;font-size:0.78rem;">Berikutnya ▶</button>
+                                ` : ''}
+                                <button type="button" class="btn btn-secondary" onclick="window._dashShowAllRows=!window._dashShowAllRows;renderDashboard();" style="padding:4px 10px;font-size:0.78rem;">${showingAll ? '📄 Ringkas 250/Hal' : '📋 Tampilkan Semua'}</button>
+                            </div>
+                        </td>
+                    </tr>
+                `);
+            }
             tbody.innerHTML = tbodyRowsHtml.join('');
         }
     }
@@ -5088,9 +5201,9 @@ function renderQuestionAnalytics(records) {
         return;
     }
     const attempts = records.filter(r => r.wrongQuestions !== undefined);
-    if (attempts.length === 0) { 
-        container.innerHTML = '<p style="color: var(--text-muted); font-size: 0.85rem;">Belum ada data analisis.</p>'; 
-        return; 
+    if (attempts.length === 0) {
+        container.innerHTML = '<p style="color: var(--text-muted); font-size: 0.85rem;">Belum ada data analisis.</p>';
+        return;
     }
     const activeQuestions = getActiveQuizData();
     const itemsHtml = activeQuestions.map((q, i) => {
@@ -5229,7 +5342,7 @@ function exportExcel() {
             XLSX.utils.book_append_sheet(wb, wsCls, `Kelas ${filterClass}`);
         }
 
-        const fileName = `Rekap_Nilai_Tryout_Terpadu_${filterClass === 'all' ? 'Semua_Kelas' : filterClass.replace(/ /g, '_')}_${new Date().toISOString().slice(0,10)}.xlsx`;
+        const fileName = `Rekap_Nilai_Tryout_Terpadu_${filterClass === 'all' ? 'Semua_Kelas' : filterClass.replace(/ /g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
         XLSX.writeFile(wb, fileName);
         if (typeof sfxCorrect === 'function') sfxCorrect();
         showToast(`File Excel Tryout Terpadu berhasil diunduh! 📊`, '✅');
@@ -5253,7 +5366,7 @@ function exportExcel() {
                 const roster = (typeof STUDENT_ROSTER !== 'undefined' && STUDENT_ROSTER[c]) ? STUDENT_ROSTER[c] : [];
                 roster.forEach(name => {
                     const cleanName = name.trim().toLowerCase();
-                    const nameMatches = (typeof isNameEquivalent === 'function') 
+                    const nameMatches = (typeof isNameEquivalent === 'function')
                         ? (recName) => isNameEquivalent(recName, name)
                         : (recName) => (recName || '').trim().toLowerCase() === cleanName;
                     const classMatches = (typeof isClassEquivalent === 'function')
@@ -5418,7 +5531,7 @@ function exportExcel() {
     }
 
     const modSuffix = filterModule === 'all' ? 'Komparasi_2_Modul' : (filterModule === modJaringanId ? 'Keamanan_Jaringan' : 'Detektif_Fakta');
-    const fileName = `Rekap_Nilai_${modSuffix}_${filterClass === 'all' ? 'Semua_Kelas' : filterClass.replace(/ /g, '_')}_${new Date().toISOString().slice(0,10)}.xlsx`;
+    const fileName = `Rekap_Nilai_${modSuffix}_${filterClass === 'all' ? 'Semua_Kelas' : filterClass.replace(/ /g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
     XLSX.writeFile(wb, fileName);
     if (typeof sfxCorrect === 'function') sfxCorrect();
     showToast(`File Excel ${modSuffix.replace(/_/g, ' ')} berhasil diunduh! 📊`, '✅');
@@ -5484,7 +5597,7 @@ function exportTeacherPDF() {
                     roster.forEach(name => {
                         totalStudents++;
                         const cleanName = name.trim().toLowerCase();
-                        const nameMatches = (typeof isNameEquivalent === 'function') 
+                        const nameMatches = (typeof isNameEquivalent === 'function')
                             ? (recName) => isNameEquivalent(recName, name)
                             : (recName) => (recName || '').trim().toLowerCase() === cleanName;
                         const classMatches = (typeof isClassEquivalent === 'function')
@@ -5756,7 +5869,7 @@ function exportTeacherPDF() {
         }
 
         const modNameSlug = filterModule === 'all' ? 'Komparasi_2_Modul' : (filterModule === modJaringanId ? 'Keamanan_Jaringan' : 'Detektif_Fakta');
-        const fileName = `Laporan_Resmi_${modNameSlug}_${filterClass === 'all' ? 'Semua_Kelas' : filterClass.replace(/ /g, '_')}_${new Date().toISOString().slice(0,10)}.pdf`;
+        const fileName = `Laporan_Resmi_${modNameSlug}_${filterClass === 'all' ? 'Semua_Kelas' : filterClass.replace(/ /g, '_')}_${new Date().toISOString().slice(0, 10)}.pdf`;
         doc.save(fileName);
         if (typeof sfxCorrect === 'function') sfxCorrect();
         showToast(`Laporan PDF Guru (${modNameSlug.replace(/_/g, ' ')}) berhasil diunduh! 📑`, '✅');
@@ -5842,8 +5955,8 @@ function exportStudentPDF() {
         doc.text(snap.isRemedial ? (isLulus ? `REMEDIAL: TUNTAS (≥${KKM_PDF})` : `REMEDIAL: BELUM TUNTAS (<${KKM_PDF})`) : (isLulus ? `STATUS: LULUS (≥${KKM_PDF})` : `STATUS: REMEDIAL (<${KKM_PDF})`), 163, 63, { align: 'center' });
 
         const isTryoutMod = (snap.moduleId === 'modul_tryout_terpadu');
-        const isPostponed = !isTryoutMod && ((typeof isReviewPostponed === 'function') 
-            ? isReviewPostponed() 
+        const isPostponed = !isTryoutMod && ((typeof isReviewPostponed === 'function')
+            ? isReviewPostponed()
             : (localStorage.getItem('quizmaster_review_release_mode') !== 'open'));
 
         if (isPostponed) {
@@ -5867,7 +5980,7 @@ function exportStudentPDF() {
             doc.text('Status Cloud   : Terverifikasi Aman di Peladen Sekolah (Supabase)', 20, 128);
             doc.text(`Nomor Bukti    : ${proofId}`, 20, 134);
 
-            doc.save(`Bukti_Ujian_${(studentClass||'XE').replace(/\s+/g,'_')}_${(studentName||'Siswa').replace(/\s+/g,'_')}.pdf`);
+            doc.save(`Bukti_Ujian_${(studentClass || 'XE').replace(/\s+/g, '_')}_${(studentName || 'Siswa').replace(/\s+/g, '_')}.pdf`);
             if (typeof sfxSuccess === 'function') sfxSuccess();
             showToast('Bukti Tanda Terima Ujian Resmi berhasil diunduh! 📄', '✅');
             return;
@@ -5908,7 +6021,7 @@ function exportStudentPDF() {
                 3: { cellWidth: 46 },
                 4: { cellWidth: 56 }
             },
-            didParseCell: function(data) {
+            didParseCell: function (data) {
                 if (data.section === 'body' && data.column.index === 2) {
                     if (data.cell.raw === 'BENAR') {
                         data.cell.styles.textColor = [16, 185, 129]; // Green
@@ -6064,7 +6177,7 @@ function exportCSV() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `rekap_nilai_${modSlug}_${filterClass === 'all' ? 'semua_kelas' : filterClass.replace(/ /g, '_')}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.download = `rekap_nilai_${modSlug}_${filterClass === 'all' ? 'semua_kelas' : filterClass.replace(/ /g, '_')}_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     showToast('File CSV berhasil diunduh!', '📥');
@@ -6123,17 +6236,17 @@ function resetDemoRecords() {
     let records = [];
     try {
         records = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
-    } catch(e) {}
+    } catch (e) { }
     const cleaned = records.filter(r => !(typeof isClassEquivalent === 'function' ? isClassEquivalent(r.class, 'KELAS DEMO') : r.class === 'KELAS DEMO'));
     localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
-    
+
     let emergency = [];
     try {
         emergency = JSON.parse(localStorage.getItem('quizmaster_emergency_backup_records') || '[]');
-    } catch(e) {}
+    } catch (e) { }
     const cleanedEmerg = emergency.filter(r => !(typeof isClassEquivalent === 'function' ? isClassEquivalent(r.class, 'KELAS DEMO') : r.class === 'KELAS DEMO'));
     localStorage.setItem('quizmaster_emergency_backup_records', JSON.stringify(cleanedEmerg));
-    
+
     showToast('Data uji coba Kelas Demo berhasil di-reset!', '🧹');
     renderDashboard();
 }

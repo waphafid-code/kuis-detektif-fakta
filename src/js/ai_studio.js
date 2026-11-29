@@ -52,12 +52,13 @@ async function initModulesCatalog() {
     const homeSelect = document.getElementById('input-module');
     const filterSelect = document.getElementById('filter-module');
 
-    // 🛡️ GARANSI 100%: 4 Modul Resmi Selalu Tersedia
+    // 🛡️ GARANSI 100%: Semua 5 Modul Resmi Selalu Tersedia
     const officialModules = [
         QuizManager.NETWORK_SECURITY_MODULE,
         QuizManager.DEFAULT_MODULE,
         QuizManager.HKI_CULTURE_MODULE,
-        QuizManager.ETIKA_PRIVASI_MODULE
+        QuizManager.ETIKA_PRIVASI_MODULE,
+        QuizManager.TRYOUT_TERPADU_MODULE
     ].filter(Boolean);
 
     const mergedModules = Array.isArray(modules) ? [...modules] : [];

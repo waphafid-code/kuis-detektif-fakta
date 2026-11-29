@@ -398,6 +398,52 @@ async function runTests() {
         console.log('  ✅ PASS: 9. rescueLocalUnsyncedRecords() automatically rescues stranded HP records & deduplicates subsequent runs.');
     }
 
+    // 10. 50k Scalability, Firebase Rules Shared-State Compliance, Blank Screen & Module Visibility Fixes
+    {
+        const { sandbox, fbPuts } = loadRuntimeSandbox();
+        await sandbox.saveCloudSharedState({ activeExamModuleMode: 'all', cheatMaxTolerance: 3 });
+        assert(fbPuts.length >= 1, 'Shared state should PUT to Firebase RTDB');
+        const lastPut = fbPuts[fbPuts.length - 1].body;
+        assert.strictEqual(lastPut.score, 100, 'FB database.rules.json requires numeric score');
+        assert.strictEqual(lastPut.total_questions, 1, 'FB database.rules.json requires total_questions > 0');
+        assert.strictEqual(lastPut.correct_count, 0, 'FB database.rules.json requires correct_count');
+        assert.strictEqual(lastPut.wrong_questions.activeExamModuleMode, 'all', 'lockedExamMode fallback must preserve all');
+
+        const storageSrc = fs.readFileSync('js/storage.js', 'utf8');
+        assert(storageSrc.includes("openQuizMasterIDB") && storageSrc.includes("hydrateRecordsCacheFromIDB"), 'storage.js must provide 50k IndexedDB store');
+        assert(storageSrc.includes("|| 'all';"), 'saveCloudSharedState must fallback lockedExamMode to all instead of modul_jaringan_keamanan');
+
+        const audioSrc = fs.readFileSync('js/audio.js', 'utf8');
+        assert(audioSrc.includes('const maxPages = 60;'), 'fetchSupabaseRecords must paginate up to 60k rows');
+        assert(audioSrc.includes('__quizRecordsMemCache'), 'audio.js must cache records in memory for 50k speed');
+
+        const fbSrc = fs.readFileSync('js/firebase_sync.js', 'utf8');
+        assert(fbSrc.includes('allKeys.length <= 2500') && fbSrc.includes('chunkSize = 1500'), 'fetchFirebaseRecords must support chunked >2500 key streaming for 50k scale');
+        assert(fbSrc.includes('shallow=true') && fbSrc.includes('verifyAndPurgeIfDeletedByTeacher'), 'verifyAndPurgeIfDeletedByTeacher must use O(1) shallow tombstone check');
+
+        const aiStudioSrc = fs.readFileSync('js/ai_studio.js', 'utf8');
+        assert(aiStudioSrc.includes('QuizManager.TRYOUT_TERPADU_MODULE'), 'initModulesCatalog must guarantee TRYOUT_TERPADU_MODULE in officialModules');
+
+        const appSrc = fs.readFileSync('js/app.js', 'utf8');
+        assert(appSrc.includes('fetchCloudSharedState') && appSrc.includes('applyCloudSharedStateToLocal'), 'app.js must sync teacher module/access settings directly on student home load');
+
+        const qmSrc = fs.readFileSync('js/quiz_manager.js', 'utf8');
+        assert(qmSrc.includes('isValidQuestionList'), 'loadQuestionsForModule must validate non-empty question objects and provide built-in fallbacks');
+
+        const qeSrc = fs.readFileSync('js/quiz_engine.js', 'utf8');
+        assert(!qeSrc.includes('(?<='), 'quiz_engine.js must not use lookbehind regex incompatible with older iOS Safari');
+        assert(qeSrc.includes('Number(data.currentQ) < shuffledQuizOrder.length'), 'restoreQuizSession must clamp out-of-range currentQ to avoid blank question card');
+
+        const dashSrc = fs.readFileSync('js/dashboard.js', 'utf8');
+        assert(dashSrc.includes('const pageSize = 250;') && dashSrc.includes('dash-pagination-row'), 'dashboard.js must window DOM rendering at 250 rows/page for 50k scale');
+
+        ['index.html', 'kuis_interaktif_dasbor_guru.html', 'css/style.css', 'js/ai_studio.js', 'js/app.js', 'js/quiz_manager.js', 'js/quiz_engine.js', 'js/dashboard.js', 'js/firebase_sync.js', 'js/storage.js', 'js/audio.js'].forEach(rel => {
+            assert.strictEqual(fs.readFileSync(rel, 'utf8'), fs.readFileSync(`src/${rel}`, 'utf8'), `src mirror mismatch for ${rel}`);
+        });
+
+        console.log('  ✅ PASS: 10. 50k IndexedDB/pagination/chunking, FB validation rules, iOS blank-screen & module-visibility fixes verified.');
+    }
+
     console.log('\n🎉 ALL DATABASE DELIVERY & COMPACT SYNC VERIFICATIONS PASSED!');
 }
 

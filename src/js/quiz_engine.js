@@ -261,7 +261,11 @@ async function restoreQuizSession() {
         // 🛡️ KRUSIAL: Muat bank soal untuk modul sesi terlebih dahulu sebelum merender soal!
         const modId = data.moduleId || (window.QuizManager ? QuizManager.getActiveModuleId() : 'modul_detektif_fakta');
         if (window.QuizManager && typeof QuizManager.loadQuestionsForModule === 'function') {
-            await QuizManager.loadQuestionsForModule(modId);
+            const loadedQs = await QuizManager.loadQuestionsForModule(modId);
+            if (Array.isArray(loadedQs) && loadedQs.length > 0) {
+                quizData = loadedQs;
+                window.quizData = loadedQs;
+            }
         }
         if (window.QuizManager && typeof QuizManager.setActiveModule === 'function') {
             QuizManager.setActiveModule(modId);
@@ -275,6 +279,10 @@ async function restoreQuizSession() {
             quizData = vaultAnswers(window.quizData, modId);
             window.quizData = quizData;
         }
+        if (!Array.isArray(quizData) || quizData.length === 0) {
+            discardQuizSession();
+            return;
+        }
 
         initAudio();
         isQuizFinishing = false;
@@ -284,13 +292,21 @@ async function restoreQuizSession() {
 
         studentName = data.studentName;
         studentClass = data.studentClass;
-        currentQ = data.currentQ || 0;
+        answeredCorrectly = (Array.isArray(data.answeredCorrectly) && data.answeredCorrectly.length === quizData.length)
+            ? data.answeredCorrectly
+            : new Array(quizData.length).fill(null);
+        detailedAnswers = (Array.isArray(data.detailedAnswers) && data.detailedAnswers.length === quizData.length)
+            ? data.detailedAnswers
+            : new Array(quizData.length).fill(null);
+        shuffledQuizOrder = (Array.isArray(data.shuffledQuizOrder) && data.shuffledQuizOrder.length === quizData.length && data.shuffledQuizOrder.every(idx => Number.isInteger(idx) && idx >= 0 && idx < quizData.length))
+            ? data.shuffledQuizOrder
+            : Array.from({ length: quizData.length }, (_, i) => i);
+        currentQ = (Number.isInteger(Number(data.currentQ)) && Number(data.currentQ) >= 0 && Number(data.currentQ) < shuffledQuizOrder.length)
+            ? Number(data.currentQ)
+            : 0;
         score = data.score || 0;
         streak = data.streak || 0;
         maxStreak = data.maxStreak || 0;
-        answeredCorrectly = data.answeredCorrectly || new Array(quizData.length).fill(null);
-        detailedAnswers = data.detailedAnswers || new Array(quizData.length).fill(null);
-        shuffledQuizOrder = data.shuffledQuizOrder;
         quizStartTime = data.quizStartTime || Date.now();
         TIMER_MAX = data.TIMER_MAX !== undefined ? data.TIMER_MAX : loadTimerSetting();
         earnedPointsTotal = data.earnedPointsTotal !== undefined ? data.earnedPointsTotal : 0;
@@ -1872,15 +1888,30 @@ async function initiateQuiz() {
             showToast(`Sesi Remedi: Nilai tertinggi Anda (${bestScore}/100) akan dipertahankan! ⭐`, 'ℹ️');
         }
 
-        // 📦 Muat Soal Sesuai Modul Pembelajaran Terpilih
+        // 📦 Muat Soal Sesuai Modul Pembelajaran Terpilih (jaminan tidak pernah kosong)
+        const resolvedModId = moduleId || targetModId;
         if (window.QuizManager) {
-            QuizManager.setActiveModuleId(moduleId);
+            QuizManager.setActiveModuleId(resolvedModId);
             const allMods = await QuizManager.getAllModules();
-            currentActiveModule = allMods.find(m => m.id === moduleId) || QuizManager.DEFAULT_MODULE;
-            const loadedQuestions = await QuizManager.loadQuestionsForModule(moduleId);
+            currentActiveModule = allMods.find(m => m.id === resolvedModId) || QuizManager.DEFAULT_MODULE;
+            const loadedQuestions = await QuizManager.loadQuestionsForModule(resolvedModId);
             if (loadedQuestions && loadedQuestions.length > 0) {
                 quizData = loadedQuestions;
             }
+        }
+        if (!Array.isArray(quizData) || quizData.length === 0) {
+            if (Array.isArray(window.quizData) && window.quizData.length > 0) {
+                quizData = window.quizData;
+            } else {
+                const fallbackPool = window.NETWORK_SECURITY_BUILTIN_QUESTIONS || window.DEFAULT_BUILTIN_QUESTIONS || [];
+                if (Array.isArray(fallbackPool) && fallbackPool.length > 0) quizData = fallbackPool;
+            }
+        }
+        if (window.QuizManager && (!Array.isArray(quizData) || quizData.length === 0)) {
+            if (typeof showToast === 'function') {
+                showToast('⚠️ Soal belum berhasil dimuat dari server. Silakan segarkan halaman lalu coba lagi.', '⚠️');
+            }
+            return;
         }
 
         initAudio();
@@ -2394,7 +2425,7 @@ function formatPedagogicalFeedback(explanation) {
         .replace(/\s*\|\s*/g, '. ')
         .replace(/\s+/g, ' ')
         .trim();
-    const sentences = plain.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const sentences = plain.replace(/([.!?])\s+/g, '$1\n').split('\n').map(s => s.trim()).filter(Boolean);
     let summary = sentences.slice(0, 2).join(' ');
     const maxLength = 240;
     if (summary.length > maxLength) {
@@ -2415,17 +2446,30 @@ window.formatPedagogicalFeedback = formatPedagogicalFeedback;
 
 function loadQuestion(index) {
     currentQ = typeof index === 'number' ? index : 0;
-    if (!quizData || quizData.length === 0 || !shuffledQuizOrder || shuffledQuizOrder.length === 0) {
-        console.error('Data kuis belum siap saat memuat soal:', index);
-        return;
-    }
-    const origQIdx = shuffledQuizOrder[index];
-    const data = quizData[origQIdx];
-    if (!data) {
-        console.error('Data soal tidak ditemukan pada indeks:', index);
-        if (index >= shuffledQuizOrder.length) {
-            finishQuiz();
+    if (!Array.isArray(quizData) || quizData.length === 0) {
+        const fbPool = window.NETWORK_SECURITY_BUILTIN_QUESTIONS || window.DEFAULT_BUILTIN_QUESTIONS || [];
+        if (Array.isArray(fbPool) && fbPool.length > 0) {
+            quizData = fbPool;
+            window.quizData = fbPool;
+        } else {
+            console.error('Data kuis belum siap saat memuat soal:', index);
+            return;
         }
+    }
+    if (!Array.isArray(shuffledQuizOrder) || shuffledQuizOrder.length !== quizData.length) {
+        shuffledQuizOrder = Array.from({ length: quizData.length }, (_, i) => i);
+    }
+    if (currentQ < 0 || currentQ >= shuffledQuizOrder.length) {
+        if (currentQ >= shuffledQuizOrder.length && currentQ > 0) {
+            finishQuiz();
+            return;
+        }
+        currentQ = 0;
+    }
+    const origQIdx = shuffledQuizOrder[currentQ];
+    const data = quizData[origQIdx] || quizData[0];
+    if (!data) {
+        console.error('Data soal tidak ditemukan pada indeks:', currentQ);
         return;
     }
 

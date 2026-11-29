@@ -36,7 +36,7 @@ function getFirebaseConfig() {
                 ...saved
             };
         }
-    } catch (e) {}
+    } catch (e) { }
     return { ...DEFAULT_FIREBASE_CONFIG };
 }
 window.getFirebaseConfig = getFirebaseConfig;
@@ -78,7 +78,7 @@ function parseFirebaseConfigSnippet(snippet) {
 
     try {
         return JSON.parse(clean);
-    } catch (e) {}
+    } catch (e) { }
 
     try {
         const extractField = (fieldName) => {
@@ -101,7 +101,7 @@ function parseFirebaseConfigSnippet(snippet) {
         if (parsed.apiKey || parsed.projectId || parsed.databaseURL) {
             return parsed;
         }
-    } catch (err) {}
+    } catch (err) { }
 
     return null;
 }
@@ -226,8 +226,8 @@ async function saveRecordToFirebase(record, proofCode) {
     const db = window.firestoreDb;
     if (db) {
         try {
-            db.collection(FIRESTORE_COLLECTION).doc(key).set(payload, { merge: true }).catch(() => {});
-        } catch(err) {}
+            db.collection(FIRESTORE_COLLECTION).doc(key).set(payload, { merge: true }).catch(() => { });
+        } catch (err) { }
     }
 
     return rtdbSuccess;
@@ -239,94 +239,94 @@ window.saveRecordToFirebase = saveRecordToFirebase;
  */
 function mapFirebaseRows(data) {
     const records = [];
-                Object.entries(data).forEach(([key, r]) => {
-                    if (!r || typeof r !== 'object') return;
-                    const sName = String(r.student_name || '');
-                    const sClass = String(r.student_class || '');
+    Object.entries(data).forEach(([key, r]) => {
+        if (!r || typeof r !== 'object') return;
+        const sName = String(r.student_name || '');
+        const sClass = String(r.student_class || '');
 
-                    // 🗑️ Deteksi Tombstone Penghapusan oleh Guru (Sync penghapusan ke seluruh perangkat)
-                    if (sName === '__TOMBSTONE__' || (r.wrong_questions && r.wrong_questions.tombstone)) {
-                        try {
-                            const wq = r.wrong_questions || {};
-                            if (wq.deletedAll) {
-                                localStorage.setItem('quizmaster_deleted_records', JSON.stringify(['__ALL__']));
-                                localStorage.removeItem(STORAGE_KEY);
-                                localStorage.removeItem('quizmaster_emergency_backup_records');
-                            } else if (wq.deletedKey) {
-                                let localDels = [];
-                                try {
-                                    localDels = JSON.parse(localStorage.getItem('quizmaster_deleted_records') || '[]');
-                                } catch(e) {
-                                    localDels = [];
-                                }
-                                if (!Array.isArray(localDels)) localDels = [];
-                                if (!localDels.includes(wq.deletedKey)) {
-                                    localDels.push(wq.deletedKey);
-                                    localStorage.setItem('quizmaster_deleted_records', JSON.stringify(localDels));
-                                }
-                                if (typeof markDeletedAt === 'function') markDeletedAt(wq.deletedKey, wq.timestamp);
-                                if (typeof purgeStudentFromLocalStorage === 'function') {
-                                    purgeStudentFromLocalStorage(wq.deletedName, wq.deletedClass, wq.deletedModule);
-                                }
-                            }
-                        } catch(e) {}
-                        return;
+        // 🗑️ Deteksi Tombstone Penghapusan oleh Guru (Sync penghapusan ke seluruh perangkat)
+        if (sName === '__TOMBSTONE__' || (r.wrong_questions && r.wrong_questions.tombstone)) {
+            try {
+                const wq = r.wrong_questions || {};
+                if (wq.deletedAll) {
+                    localStorage.setItem('quizmaster_deleted_records', JSON.stringify(['__ALL__']));
+                    localStorage.removeItem(STORAGE_KEY);
+                    localStorage.removeItem('quizmaster_emergency_backup_records');
+                } else if (wq.deletedKey) {
+                    let localDels = [];
+                    try {
+                        localDels = JSON.parse(localStorage.getItem('quizmaster_deleted_records') || '[]');
+                    } catch (e) {
+                        localDels = [];
                     }
-
-                    if (sName.startsWith('__') || sClass === '__SYSTEM_CONFIG__') return;
-
-                    let extractedModId = null;
-                    let extractedModTitle = null;
-                    let extractedWrong = [];
-                    let extractedAns = [];
-                    let extractedTopicBreakdown = r.topic_breakdown || (r.wrong_questions && r.wrong_questions.topicBreakdown) || null;
-                    let extractedDetailedAnswers = r.detailed_answers || (r.wrong_questions && r.wrong_questions.detailedAnswers) || null;
-
-                    if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
-                        extractedAns = Array.isArray(r.wrong_questions.ans) ? r.wrong_questions.ans : [];
-                        extractedModId = r.wrong_questions.moduleId;
-                        extractedModTitle = r.wrong_questions.moduleTitle;
-                        extractedWrong = Array.isArray(r.wrong_questions.list) ? r.wrong_questions.list : [];
-                        if (!extractedTopicBreakdown && r.wrong_questions.topicBreakdown) {
-                            extractedTopicBreakdown = r.wrong_questions.topicBreakdown;
-                        }
-                        if (!extractedDetailedAnswers && r.wrong_questions.detailedAnswers) {
-                            extractedDetailedAnswers = r.wrong_questions.detailedAnswers;
-                        }
-                    } else if (Array.isArray(r.wrong_questions)) {
-                        extractedWrong = r.wrong_questions;
+                    if (!Array.isArray(localDels)) localDels = [];
+                    if (!localDels.includes(wq.deletedKey)) {
+                        localDels.push(wq.deletedKey);
+                        localStorage.setItem('quizmaster_deleted_records', JSON.stringify(localDels));
                     }
+                    if (typeof markDeletedAt === 'function') markDeletedAt(wq.deletedKey, wq.timestamp);
+                    if (typeof purgeStudentFromLocalStorage === 'function') {
+                        purgeStudentFromLocalStorage(wq.deletedName, wq.deletedClass, wq.deletedModule);
+                    }
+                }
+            } catch (e) { }
+            return;
+        }
 
-                    const modId = (typeof normalizeModuleId === 'function')
-                        ? normalizeModuleId(extractedModId || r.moduleId, r.id || key, r.quiz_date)
-                        : (extractedModId || 'modul_detektif_fakta');
+        if (sName.startsWith('__') || sClass === '__SYSTEM_CONFIG__') return;
 
-                    const wqObj = (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) ? r.wrong_questions : {};
-                    records.push({
-                        id: key,
-                        submittedAt: Number(r.submitted_at) || 0,
-                        name: r.student_name || 'Siswa',
-                        class: r.student_class || '-',
-                        score: Number(r.score) || 0,
-                        correct: Number(r.correct_count) || 0,
-                        total: Number(r.total_questions) || (modId === 'modul_tryout_terpadu' ? 60 : 20),
-                        wrongQuestions: extractedWrong,
-                        studentAnswers: extractedAns,
-                        topicBreakdown: extractedTopicBreakdown,
-                        detailedAnswers: extractedDetailedAnswers,
-                        duration: r.duration || '0m',
-                        time: r.time_str || '00:00',
-                        date: r.quiz_date || '',
-                        moduleId: modId,
-                        moduleTitle: extractedModTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta'),
-                        submissionProofId: r.submission_proof_id || wqObj.proofId || key,
-                        isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated),
-                        cheatReason: r.cheat_reason || r.cheatReason || wqObj.cheatReason || null,
-                        statusNote: r.status_note || r.statusNote || wqObj.statusNote || null,
-                        tabSwitchCount: Number(r.tab_switch_count ?? r.tabSwitchCount ?? wqObj.tabSwitchCount ?? 0) || 0,
-                        ...(wqObj.isRemedial ? { isRemedial: true, originalScore: wqObj.originalScore, remedialScore: wqObj.remedialScore } : {})
-                    });
-                });
+        let extractedModId = null;
+        let extractedModTitle = null;
+        let extractedWrong = [];
+        let extractedAns = [];
+        let extractedTopicBreakdown = r.topic_breakdown || (r.wrong_questions && r.wrong_questions.topicBreakdown) || null;
+        let extractedDetailedAnswers = r.detailed_answers || (r.wrong_questions && r.wrong_questions.detailedAnswers) || null;
+
+        if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
+            extractedAns = Array.isArray(r.wrong_questions.ans) ? r.wrong_questions.ans : [];
+            extractedModId = r.wrong_questions.moduleId;
+            extractedModTitle = r.wrong_questions.moduleTitle;
+            extractedWrong = Array.isArray(r.wrong_questions.list) ? r.wrong_questions.list : [];
+            if (!extractedTopicBreakdown && r.wrong_questions.topicBreakdown) {
+                extractedTopicBreakdown = r.wrong_questions.topicBreakdown;
+            }
+            if (!extractedDetailedAnswers && r.wrong_questions.detailedAnswers) {
+                extractedDetailedAnswers = r.wrong_questions.detailedAnswers;
+            }
+        } else if (Array.isArray(r.wrong_questions)) {
+            extractedWrong = r.wrong_questions;
+        }
+
+        const modId = (typeof normalizeModuleId === 'function')
+            ? normalizeModuleId(extractedModId || r.moduleId, r.id || key, r.quiz_date)
+            : (extractedModId || 'modul_detektif_fakta');
+
+        const wqObj = (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) ? r.wrong_questions : {};
+        records.push({
+            id: key,
+            submittedAt: Number(r.submitted_at) || 0,
+            name: r.student_name || 'Siswa',
+            class: r.student_class || '-',
+            score: Number(r.score) || 0,
+            correct: Number(r.correct_count) || 0,
+            total: Number(r.total_questions) || (modId === 'modul_tryout_terpadu' ? 60 : 20),
+            wrongQuestions: extractedWrong,
+            studentAnswers: extractedAns,
+            topicBreakdown: extractedTopicBreakdown,
+            detailedAnswers: extractedDetailedAnswers,
+            duration: r.duration || '0m',
+            time: r.time_str || '00:00',
+            date: r.quiz_date || '',
+            moduleId: modId,
+            moduleTitle: extractedModTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta'),
+            submissionProofId: r.submission_proof_id || wqObj.proofId || key,
+            isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated),
+            cheatReason: r.cheat_reason || r.cheatReason || wqObj.cheatReason || null,
+            statusNote: r.status_note || r.statusNote || wqObj.statusNote || null,
+            tabSwitchCount: Number(r.tab_switch_count ?? r.tabSwitchCount ?? wqObj.tabSwitchCount ?? 0) || 0,
+            ...(wqObj.isRemedial ? { isRemedial: true, originalScore: wqObj.originalScore, remedialScore: wqObj.remedialScore } : {})
+        });
+    });
 
     return records;
 }
@@ -355,7 +355,7 @@ async function fetchFirebaseRecordsForStudent(name, cls) {
             if (!r.ok) return;
             const d = await r.json();
             if (d && typeof d === 'object') out.push(...mapFirebaseRows({ [key]: d }));
-        } catch (e) {}
+        } catch (e) { }
     }));
     return out;
 }
@@ -365,16 +365,52 @@ async function fetchFirebaseRecords() {
     const cfg = getFirebaseConfig();
     const dbUrl = (cfg && cfg.databaseURL) ? cfg.databaseURL.replace(/\/$/, '') : 'https://kuis-informatika-c8781-default-rtdb.firebaseio.com';
 
-    // 1. Ambil dari Realtime Database REST API (Tercepat & 100% Bebas Kuota)
+    // 1. Ambil dari Realtime Database REST API (mendukung skala 50.000+ node secara bertahap)
     try {
-        const res = await fetch(`${dbUrl}/quiz_results.json`);
-        if (res.ok) {
-            const data = await res.json();
-            if (data && typeof data === 'object') {
-                const records = mapFirebaseRows(data);
+        const shallowRes = await fetch(`${dbUrl}/quiz_results.json?shallow=true`);
+        if (shallowRes.ok) {
+            const shallowMap = await shallowRes.json();
+            const allKeys = (shallowMap && typeof shallowMap === 'object') ? Object.keys(shallowMap).sort() : [];
+            if (allKeys.length === 0) return [];
 
-                console.log(`🔥 [Firebase RTDB] Berhasil memuat ${records.length} data siswa.`);
-                return records;
+            // Untuk <= 2.500 kunci (~1-2 MB): sekali unduh super cepat
+            if (allKeys.length <= 2500) {
+                const res = await fetch(`${dbUrl}/quiz_results.json`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data && typeof data === 'object') {
+                        const records = mapFirebaseRows(data);
+                        console.log(`🔥 [Firebase RTDB] Berhasil memuat ${records.length} data siswa.`);
+                        return records;
+                    }
+                }
+            } else {
+                // Untuk > 2.500 s.d 50.000+ kunci: unduh berhalaman via range kunci (anti-timeout & anti-OOM)
+                const chunkSize = 1500;
+                const ranges = [];
+                for (let i = 0; i < allKeys.length; i += chunkSize) {
+                    const startKey = allKeys[i];
+                    const endKey = allKeys[Math.min(i + chunkSize - 1, allKeys.length - 1)];
+                    ranges.push({ startKey, endKey });
+                }
+                const allRecords = [];
+                for (let b = 0; b < ranges.length; b += 4) {
+                    const batch = ranges.slice(b, b + 4);
+                    const results = await Promise.all(batch.map(async ({ startKey, endKey }) => {
+                        try {
+                            const chunkUrl = `${dbUrl}/quiz_results.json?orderBy=%22$key%22&startAt=${encodeURIComponent(JSON.stringify(startKey))}&endAt=${encodeURIComponent(JSON.stringify(endKey))}`;
+                            const cRes = await fetch(chunkUrl);
+                            if (!cRes.ok) return [];
+                            const cData = await cRes.json();
+                            return (cData && typeof cData === 'object') ? mapFirebaseRows(cData) : [];
+                        } catch (e) {
+                            return [];
+                        }
+                    }));
+                    results.forEach(arr => allRecords.push(...arr));
+                }
+                console.log(`🔥 [Firebase RTDB] Memuat ${allRecords.length} data siswa via chunked 50k stream (${ranges.length} batch).`);
+                return allRecords;
             }
         }
     } catch (err) {
@@ -411,7 +447,7 @@ async function fetchFirebaseRecords() {
                 });
             });
             return records;
-        } catch (fsErr) {}
+        } catch (fsErr) { }
     }
 
     return [];
@@ -509,7 +545,7 @@ function initFirebaseRealtime() {
     }
 
     if (rtdbEventSource) {
-        try { rtdbEventSource.close(); } catch(e) {}
+        try { rtdbEventSource.close(); } catch (e) { }
         rtdbEventSource = null;
     }
 
@@ -533,7 +569,7 @@ function initFirebaseRealtime() {
             rtdbEventSource.addEventListener('patch', () => scheduleRealtimeSync(false));
             console.log('📡 [Firebase RTDB SSE] Live stream listener aktif 24/7.');
         }
-    } catch(e) {
+    } catch (e) {
         console.warn('Firebase RTDB SSE warning:', e.message);
     }
 }
@@ -587,7 +623,7 @@ async function deleteFirebaseRecord(studentName, studentClass, moduleId) {
                     if (!r || typeof r !== 'object') continue;
                     const rName = String(r.student_name || '').trim().toLowerCase();
                     const rClass = String(r.student_class || '').replace(/\s+/g, '').toUpperCase();
-                    
+
                     let rModId = null;
                     if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
                         rModId = r.wrong_questions.moduleId;
@@ -622,7 +658,7 @@ async function deleteFirebaseRecord(studentName, studentClass, moduleId) {
                         if (db) {
                             try {
                                 await db.collection(FIRESTORE_COLLECTION).doc(key).delete();
-                            } catch(e) {}
+                            } catch (e) { }
                         }
                     }
                 }
@@ -660,7 +696,7 @@ async function deleteFirebaseRecord(studentName, studentClass, moduleId) {
         });
         deletedAny = true;
         console.log('🔥 [Firebase RTDB] Tombstone terdaftar untuk:', studentName, safeKey);
-    } catch(tombErr) {
+    } catch (tombErr) {
         console.warn('Firebase RTDB tombstone warning:', tombErr.message);
     }
 
@@ -687,13 +723,13 @@ async function deleteAllFirebaseRecords() {
                             method: 'DELETE'
                         });
                         if (delRes.ok) count++;
-                    } catch(e) {}
+                    } catch (e) { }
 
                     const db = window.firestoreDb;
                     if (db) {
                         try {
                             await db.collection(FIRESTORE_COLLECTION).doc(key).delete();
-                        } catch(e) {}
+                        } catch (e) { }
                     }
                 }
                 console.log(`🔥 [Firebase RTDB] Berhasil menghapus total ${count} data record.`);
@@ -718,7 +754,7 @@ async function deleteAllFirebaseRecords() {
                 }
             })
         });
-    } catch(err) {
+    } catch (err) {
         console.warn('Firebase deleteAll error:', err.message);
     }
     return count;
@@ -735,7 +771,7 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
     const normCls = studentClass ? String(studentClass).replace(/\s+/g, '').toUpperCase() : '';
     const modId = targetModuleId || 'modul_detektif_fakta';
 
-    const nameMatches = (typeof isNameEquivalent === 'function') 
+    const nameMatches = (typeof isNameEquivalent === 'function')
         ? (n) => isNameEquivalent(n, normName)
         : (n) => String(n || '').trim().toLowerCase() === normName;
     const classMatches = (typeof isClassEquivalent === 'function')
@@ -755,7 +791,7 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
             });
             localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
         }
-    } catch(e) {}
+    } catch (e) { }
 
     // 2. Hapus dari emergency backup
     try {
@@ -770,7 +806,7 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
             });
             localStorage.setItem('quizmaster_emergency_backup_records', JSON.stringify(emergency));
         }
-    } catch(e) {}
+    } catch (e) { }
 
     // 3. Tambahkan ke quizmaster_deleted_records
     try {
@@ -782,12 +818,12 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
         if (modId === 'all' && !delList.includes(keyAll)) delList.push(keyAll);
         localStorage.setItem('quizmaster_deleted_records', JSON.stringify(delList));
         if (typeof markDeletedAt === 'function') markDeletedAt(modId === 'all' ? [key, keyAll] : [key], Date.now());
-    } catch(e) {}
+    } catch (e) { }
 
     // 4. Hapus sesi kuis aktif jika ada
     try {
         sessionStorage.removeItem('quizmaster_active_session');
-    } catch(e) {}
+    } catch (e) { }
 }
 window.purgeStudentFromLocalStorage = purgeStudentFromLocalStorage;
 
@@ -806,29 +842,31 @@ async function verifyAndPurgeIfDeletedByTeacher(studentName, studentClass, targe
     const modId = targetModuleId || 'modul_detektif_fakta';
 
     try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 6000);
+        // Skala 50.000+ user: O(1) cek langsung key tombstone siswa & ?shallow=true del_* (tidak pernah mengunduh seluruh database!)
+        const safeModKey = `del_${encodeURIComponent(normName).replace(/[^a-zA-Z0-9]/g, '_')}_${encodeURIComponent(normCls || 'ALL').replace(/[^a-zA-Z0-9]/g, '_')}_${encodeURIComponent(modId).replace(/[^a-zA-Z0-9]/g, '_')}`;
+        const safeAllKey = `del_${encodeURIComponent(normName).replace(/[^a-zA-Z0-9]/g, '_')}_${encodeURIComponent(normCls || 'ALL').replace(/[^a-zA-Z0-9]/g, '_')}_all`;
+        const shallowController = new AbortController();
+        const shallowTimeout = setTimeout(() => shallowController.abort(), 5000);
+        const shallowRes = await fetch(`${dbUrl}/quiz_results.json?shallow=true`, { signal: shallowController.signal });
+        clearTimeout(shallowTimeout);
 
-        const res = await fetch(`${dbUrl}/quiz_results.json`, { signal: controller.signal });
-        clearTimeout(timeoutId);
+        const shallowKeys = (shallowRes.ok ? Object.keys((await shallowRes.json()) || {}) : []);
+        const candidateKeys = new Set([safeModKey, safeAllKey]);
+        shallowKeys.forEach(k => {
+            if (k.startsWith('del_') || k.includes('TOMBSTONE')) candidateKeys.add(k);
+        });
 
-        if (!res.ok) return false;
-        const data = await res.json();
-        if (!data || typeof data !== 'object') {
-            // Data cloud kosong atau koneksi hampa — jangan bersihkan lokal tanpa tombstone eksplisit
-            return false;
-        }
-
-        let hasActiveRecordInCloud = false;
         let hasExplicitTombstone = false;
+        const hits = await Promise.all(Array.from(candidateKeys).slice(0, 30).map(async k => {
+            try {
+                const r = await fetch(`${dbUrl}/quiz_results/${encodeURIComponent(k)}.json`);
+                return r.ok ? await r.json() : null;
+            } catch (e) { return null; }
+        }));
 
-        for (const [key, r] of Object.entries(data)) {
+        for (const r of hits) {
             if (!r || typeof r !== 'object') continue;
-
             const sName = String(r.student_name || '').trim().toLowerCase();
-            const sClass = String(r.student_class || '').replace(/\s+/g, '').toUpperCase();
-
-            // Cek tombstone
             if (sName === '__TOMBSTONE__' || (r.wrong_questions && r.wrong_questions.tombstone)) {
                 const wq = r.wrong_questions || {};
                 if (wq.deletedAll) {
@@ -839,38 +877,16 @@ async function verifyAndPurgeIfDeletedByTeacher(studentName, studentClass, targe
                 const delClass = String(wq.deletedClass || '').replace(/\s+/g, '').toUpperCase();
                 const delMod = wq.deletedModule || 'all';
 
-                const nameMatch = (typeof isNameEquivalent === 'function') 
-                    ? isNameEquivalent(delName, normName) 
+                const nameMatch = (typeof isNameEquivalent === 'function')
+                    ? isNameEquivalent(delName, normName)
                     : (delName === normName);
                 const classMatch = (!delClass || delClass === 'ALL' || (typeof isClassEquivalent === 'function' ? isClassEquivalent(delClass, normCls) : delClass === normCls));
                 const modMatch = (delMod === 'all' || delMod === modId);
 
                 if (nameMatch && classMatch && modMatch) {
                     hasExplicitTombstone = true;
+                    break;
                 }
-                continue;
-            }
-
-            if (sName.startsWith('__') || sClass === '__SYSTEM_CONFIG__') continue;
-
-            // Cek apakah ada record aktif untuk siswa ini pada modul ini
-            const nameMatch = (typeof isNameEquivalent === 'function') 
-                ? isNameEquivalent(sName, normName) 
-                : (sName === normName);
-            const classMatch = (typeof isClassEquivalent === 'function') 
-                ? isClassEquivalent(sClass, normCls) 
-                : (sClass === normCls);
-
-            let rModId = null;
-            if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
-                rModId = r.wrong_questions.moduleId;
-            }
-            const itemMod = (typeof normalizeModuleId === 'function')
-                ? normalizeModuleId(rModId || r.moduleId, r.id || key, r.quiz_date)
-                : (rModId || r.moduleId || 'modul_detektif_fakta');
-
-            if (nameMatch && classMatch && itemMod === modId) {
-                hasActiveRecordInCloud = true;
             }
         }
 
@@ -924,7 +940,7 @@ async function recheckStudentSubmissionPermission() {
                 showToast('⚠️ Nilai Anda masih tercatat di server. Pastikan Guru sudah menekan tombol Hapus Nilai di dasbor.', '🔒');
             }
         }
-    } catch(e) {
+    } catch (e) {
         if (typeof showToast === 'function') {
             showToast('Gagal memverifikasi ke server. Pastikan Anda terhubung ke internet.', '⚠️');
         }

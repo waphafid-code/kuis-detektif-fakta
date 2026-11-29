@@ -150,9 +150,32 @@ window.addEventListener('DOMContentLoaded', () => {
     if (typeof initSupabaseClient === 'function') initSupabaseClient();
     if (typeof initSupabaseRealtime === 'function') initSupabaseRealtime();
     
-    // Cek koneksi cloud & sinkronisasikan database Supabase segera
+    // Cek koneksi cloud & sinkronisasikan status/konfigurasi guru ke perangkat siswa saat buka beranda
     if (typeof checkBackendStatus === 'function') checkBackendStatus();
     if (typeof flushPendingRecords === 'function') flushPendingRecords();
+
+    // 🌐 Wajib sinkronkan pengaturan modul & akses guru langsung di halaman awal siswa (bahkan setelah refresh)
+    if (typeof fetchCloudSharedState === 'function' && typeof applyCloudSharedStateToLocal === 'function') {
+        Promise.race([
+            fetchCloudSharedState(),
+            new Promise(res => setTimeout(() => res(null), 4000))
+        ]).then(cloudState => {
+            if (cloudState && typeof cloudState === 'object') {
+                applyCloudSharedStateToLocal(cloudState);
+                if (typeof initModulesCatalog === 'function') initModulesCatalog();
+            }
+        }).catch(() => {});
+    }
+
+    // 💾 Hidrasi cache berkapasitas besar (IndexedDB -> Memori) untuk mendukung 50.000+ data
+    if (typeof hydrateRecordsCacheFromIDB === 'function') {
+        hydrateRecordsCacheFromIDB().then(loaded => {
+            if (loaded && loaded.length > 0 && typeof renderDashboard === 'function') {
+                const tScreen = document.getElementById('screen-teacher');
+                if (tScreen && tScreen.classList.contains('active')) renderDashboard();
+            }
+        }).catch(() => {});
+    }
 
     switchScreen('home');
     checkUnfinishedSession();
