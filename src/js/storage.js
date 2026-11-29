@@ -74,7 +74,21 @@ function initSupabaseClient() {
     const cfg = getSupabaseConfig();
     try {
         if (window.supabase && typeof window.supabase.createClient === 'function' && cfg.url && cfg.key) {
-            supabaseClient = window.supabase.createClient(cfg.url, cfg.key);
+            const keepaliveFetch = (typeof fetch === 'function')
+                ? (input, init) => {
+                    const opts = (init && typeof init === 'object') ? { ...init } : {};
+                    const method = String(opts.method || 'GET').toUpperCase();
+                    if (method === 'POST' && typeof opts.body === 'string' && opts.body.length < 55000 && opts.keepalive === undefined) {
+                        opts.keepalive = true;
+                    }
+                    return fetch(input, opts);
+                }
+                : undefined;
+            supabaseClient = window.supabase.createClient(
+                cfg.url,
+                cfg.key,
+                keepaliveFetch ? { global: { fetch: keepaliveFetch } } : undefined
+            );
             window.supabaseClient = supabaseClient;
             return supabaseClient;
         }

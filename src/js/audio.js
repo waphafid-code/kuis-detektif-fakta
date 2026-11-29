@@ -864,7 +864,7 @@ async function saveRecord(record) {
         syncPromises.push(fbTask);
     }
 
-    // 2. Cloud Supabase (SDK + Direct REST Fallback agar tidak pernah gagal diam-diam)
+    // 2. Cloud Supabase (SDK dengan global keepalive fetch + Direct REST Fallback agar tidak pernah gagal diam-diam)
     const spTask = (async () => {
         let sdkError = null;
         if (supabaseClient) {
@@ -1327,10 +1327,20 @@ function applyCloudSharedStateToLocal(state) {
         // Jika guru membuka semua modul, jangan mewarisi HKI/modul lama sebagai
         // pilihan aktif yang membingungkan. Semua opsi tetap tersedia; jaringan hanya
         // menjadi pilihan awal netral sampai siswa memilih paket kuisnya sendiri.
+        let userChosenMod = null;
+        try {
+            const sessMod = (typeof sessionStorage !== 'undefined') ? sessionStorage.getItem('user_chosen_module_id') : null;
+            const homeSel = (typeof document !== 'undefined') ? document.getElementById('input-module') : null;
+            const domMod = (homeSel && homeSel.value) ? homeSel.value : null;
+            userChosenMod = sessMod || domMod;
+        } catch (e) { }
+
         let targetActiveId = lockedMode === 'all'
-            ? 'modul_jaringan_keamanan'
+            ? (userChosenMod || 'modul_jaringan_keamanan')
             : (lockedMode === 'custom'
-                ? ((customVisibleList && customVisibleList[0]) || state.activeModuleId || 'modul_jaringan_keamanan')
+                ? ((userChosenMod && Array.isArray(customVisibleList) && customVisibleList.includes(userChosenMod))
+                    ? userChosenMod
+                    : ((customVisibleList && customVisibleList[0]) || state.activeModuleId || 'modul_jaringan_keamanan'))
                 : (state.activeModuleId || lockedMode || 'modul_jaringan_keamanan'));
         if (lockedMode && lockedMode !== 'all' && lockedMode !== 'custom') {
             targetActiveId = lockedMode;

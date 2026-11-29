@@ -258,9 +258,81 @@ function saveCurrentQuizSession() {
     } catch (e) { }
 }
 
+function clearSavedQuizSessionStorage() {
+    try { sessionStorage.removeItem(SESSION_QUIZ_ACTIVE_KEY); } catch (e) { }
+    try { localStorage.removeItem('quizmaster_active_exam_session_backup'); } catch (e) { }
+}
+
+function validateSessionRestoreEligibility(data, fromSessionStorage) {
+    if (!data || !data.studentName) return { ok: false, reason: 'invalid' };
+    const modId = data.moduleId || (window.QuizManager ? QuizManager.getActiveModuleId() : 'modul_detektif_fakta');
+
+    if (!fromSessionStorage) {
+        const refTs = Number(data.savedAt || data.quizStartTime || 0);
+        if (refTs > 0) {
+            const ageMs = Date.now() - refTs;
+            const sameDay = new Date(refTs).toLocaleDateString('id-ID') === new Date().toLocaleDateString('id-ID');
+            if (ageMs > 6 * 60 * 60 * 1000 || !sameDay) {
+                return { ok: false, reason: 'stale_session' };
+            }
+        }
+        if (typeof loadActiveExamModuleSetting === 'function') {
+            const mMode = loadActiveExamModuleSetting();
+            if (mMode && mMode !== 'all' && mMode !== 'custom' && mMode !== modId) {
+                return { ok: false, reason: 'module_disabled' };
+            }
+            if (mMode === 'custom' && typeof loadVisibleExamModules === 'function') {
+                const vis = loadVisibleExamModules();
+                if (Array.isArray(vis) && vis.length > 0 && !vis.includes(modId)) {
+                    return { ok: false, reason: 'module_disabled' };
+                }
+            }
+        }
+    }
+
+    const clsUpper = String(data.studentClass || '').trim().toUpperCase();
+    const isDemoCls = clsUpper === 'KELAS DEMO';
+    if (!isDemoCls && typeof loadRecords === 'function') {
+        try {
+            const recs = loadRecords() || [];
+            const prevModRecs = recs.filter(r => {
+                if (!r) return false;
+                const rMod = (typeof normalizeModuleId === 'function')
+                    ? normalizeModuleId(r.moduleId, r.id, r.date)
+                    : (r.moduleId || 'modul_detektif_fakta');
+                if (rMod !== modId) return false;
+                const nm = (typeof isNameEquivalent === 'function')
+                    ? isNameEquivalent(r.name, data.studentName)
+                    : String(r.name || '').trim().toLowerCase() === String(data.studentName || '').trim().toLowerCase();
+                const cm = (typeof isClassEquivalent === 'function')
+                    ? isClassEquivalent(r.class, data.studentClass)
+                    : String(r.class || '').replace(/\s+/g, '').toUpperCase() === String(data.studentClass || '').replace(/\s+/g, '').toUpperCase();
+                return nm && cm;
+            });
+            if (prevModRecs.length > 0 && typeof evaluateRemedialEligibility === 'function') {
+                const policy = (typeof loadSubmissionPolicy === 'function')
+                    ? loadSubmissionPolicy()
+                    : (localStorage.getItem('quizmaster_submission_policy') || 'single_only');
+                const remOpen = (typeof loadRemedialSetting === 'function')
+                    ? loadRemedialSetting()
+                    : (localStorage.getItem('quizmaster_remedial_enabled') !== 'disabled');
+                const evalRes = evaluateRemedialEligibility(prevModRecs, policy, remOpen);
+                if (!data.isRemedialSession && !evalRes.canProceed) {
+                    return { ok: false, reason: 'already_completed', modId };
+                }
+                if (data.isRemedialSession && evalRes.hasUsedRemedial) {
+                    return { ok: false, reason: 'already_completed', modId };
+                }
+            }
+        } catch (e) { }
+    }
+    return { ok: true, modId };
+}
+
 function checkUnfinishedSession() {
     try {
         let raw = sessionStorage.getItem(SESSION_QUIZ_ACTIVE_KEY);
+        const fromSessionStorage = !!raw;
         if (!raw) {
             raw = localStorage.getItem('quizmaster_active_exam_session_backup');
         }
@@ -270,10 +342,15 @@ function checkUnfinishedSession() {
             // Verifikasi tanda tangan integritas anti-tampering
             if (!data._sig || data._sig !== computeSessionChecksum(data)) {
                 console.warn('⚠️ Sesi kuis lokal dimodifikasi secara ilegal! Sesi dibatalkan demi integritas nilai.');
-                sessionStorage.removeItem(SESSION_QUIZ_ACTIVE_KEY);
+                clearSavedQuizSessionStorage();
                 return;
             }
-            const modId = data.moduleId || (window.QuizManager ? QuizManager.getActiveModuleId() : 'modul_detektif_fakta');
+            const elig = validateSessionRestoreEligibility(data, fromSessionStorage);
+            if (!elig.ok) {
+                clearSavedQuizSessionStorage();
+                return;
+            }
+            const modId = elig.modId;
             const lockState = getStudentLockState(data.studentName, data.studentClass, modId);
             if (data.isLockedForTeacherApproval || lockState.status === 'pending' || lockState.status === 'rejected') {
                 studentName = data.studentName;
@@ -298,9 +375,11 @@ function checkUnfinishedSession() {
 
 async function restoreQuizSession() {
     sfxClick();
-    document.getElementById('resume-modal').classList.remove('active');
+    const resumeModalEl = document.getElementById('resume-modal');
+    if (resumeModalEl) resumeModalEl.classList.remove('active');
     try {
         let raw = sessionStorage.getItem(SESSION_QUIZ_ACTIVE_KEY);
+        const fromSessionStorage = !!raw;
         if (!raw) {
             raw = localStorage.getItem('quizmaster_active_exam_session_backup');
         }
@@ -311,9 +390,19 @@ async function restoreQuizSession() {
             discardQuizSession();
             return;
         }
+        const elig = validateSessionRestoreEligibility(data, fromSessionStorage);
+        if (!elig.ok) {
+            clearSavedQuizSessionStorage();
+            if (elig.reason === 'already_completed') {
+                const modTitle = (typeof moduleTitleFor === 'function') ? moduleTitleFor(elig.modId) : (elig.modId || 'modul ini');
+                showToast(`Modul "${modTitle}" sudah tuntas/tercatat di sistem. Silakan pilih modul lain (mis. Tryout).`, 'ℹ️');
+            }
+            if (typeof goHome === 'function') goHome();
+            return;
+        }
 
         // 🛡️ KRUSIAL: Muat bank soal untuk modul sesi terlebih dahulu sebelum merender soal!
-        const modId = data.moduleId || (window.QuizManager ? QuizManager.getActiveModuleId() : 'modul_detektif_fakta');
+        const modId = elig.modId;
         if (window.QuizManager && typeof QuizManager.loadQuestionsForModule === 'function') {
             const loadedQs = await QuizManager.loadQuestionsForModule(modId);
             if (Array.isArray(loadedQs) && loadedQs.length > 0) {
@@ -3560,6 +3649,17 @@ async function finishQuiz() {
         releaseExamWakeLock();
     } catch (e) { }
 
+    // 🚀 PRIORITAS PENGIRIMAN #1: Mulai simpan ke Firebase + Supabase (keepalive: true)
+    // SEBELUM pindah layar & auto-download PDF agar perpindahan fokus/download di HP tidak menghentikan kiriman!
+    window._isCloudSaveInFlight = true;
+    const cloudSavePromise = (() => {
+        try {
+            return Promise.resolve(saveRecord(record));
+        } catch (err) {
+            return Promise.reject(err);
+        }
+    })();
+
     // 🚀 LANGSUNG PINDAHKAN LAYAR KE HASIL KUIS!
     // Siswa TIDAK BOLEH digantung/mentok pada tombol "⏳ Menyiapkan & Mengirim Nilai..."
     switchScreen('result');
@@ -3628,12 +3728,12 @@ async function finishQuiz() {
     }, 2000);
 
     // 🛡️ SIMPAN KE BASIS DATA (FIREBASE & CLOUD) SECARA ASINKRON TANPA MEMBEKUKAN UI SISWA
-    window._isCloudSaveInFlight = true;
     (async () => {
         try {
-            const saveResult = await saveRecord(record);
-            const isCloudSaved = !!(saveResult && (saveResult.savedToSupabase || saveResult.savedToFirebase));
-            const cloudDestName = (saveResult && saveResult.savedToFirebase && saveResult.savedToSupabase)
+            const saveResult = await cloudSavePromise;
+            const bothCloudSaved = !!(saveResult && saveResult.savedToSupabase && saveResult.savedToFirebase);
+            const anyCloudSaved = !!(saveResult && (saveResult.savedToSupabase || saveResult.savedToFirebase));
+            const cloudDestName = bothCloudSaved
                 ? 'Firebase & Supabase'
                 : ((saveResult && saveResult.savedToFirebase) ? 'Google Firebase' : 'Cloud Supabase');
 
@@ -3641,9 +3741,14 @@ async function finishQuiz() {
             proofPillFinalized = true;
 
             if (proofPill) {
-                if (isCloudSaved) {
+                if (bothCloudSaved) {
                     proofPill.innerHTML = '🟢 100% TERKIRIM KE CLOUD';
                     proofPill.style.background = '#10b981';
+                } else if (anyCloudSaved) {
+                    proofPill.innerHTML = `🟡 TERKIRIM PARSIAL (${cloudDestName}) — menyinkronkan penuh...`;
+                    proofPill.style.background = '#f59e0b';
+                    proofPill.style.cursor = 'pointer';
+                    startDeliveryRetry(record, proofPill, proofDetail);
                 } else {
                     proofPill.innerHTML = '🟠 BELUM TERKIRIM KE GURU — mengirim ulang otomatis (ketuk untuk coba sekarang)';
                     proofPill.style.background = '#f59e0b';
@@ -3652,7 +3757,7 @@ async function finishQuiz() {
                 }
             }
             if (proofDetail) {
-                proofDetail.innerHTML = isCloudSaved
+                proofDetail.innerHTML = anyCloudSaved
                     ? `Tersimpan di Cloud Database (${cloudDestName}) & Dasbor Guru (Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.) • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`
                     : `Tersimpan aman di Memori Lokal & Otomatis Tersinkron ke Dasbor Guru • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
             }
@@ -4191,15 +4296,37 @@ function startDeliveryRetry(record, pill, detailEl) {
     const attempt = async () => {
         if (busy) return; busy = true; tries++;
         try {
-            let ok = false;
-            if (typeof saveRecordToFirebase === 'function') { try { ok = !!(await saveRecordToFirebase(record, record.submissionProofId)); } catch (e) { } }
-            if (!ok && typeof flushPendingRecords === 'function') { try { ok = (await flushPendingRecords()) > 0; } catch (e) { } }
-            if (ok) {
-                if (typeof markPendingRecordSynced === 'function') markPendingRecordSynced(record, { syncedFb: true });
-                markSent();
-                if (typeof flushPendingRecords === 'function') flushPendingRecords();
+            if (typeof flushPendingRecords === 'function') {
+                try { await flushPendingRecords(); } catch (e) { }
             }
-            else if (tries >= 20) { clearInterval(window.__deliveryRetryTimer); window.__deliveryRetryTimer = null; if (pill) pill.innerHTML = '🟠 TERSIMPAN DI HP — ketuk untuk kirim ulang'; }
+            const remaining = (typeof getPendingRecords === 'function')
+                ? (getPendingRecords() || []).some(it => it && it.record && it.record.submissionProofId === record.submissionProofId)
+                : false;
+            if (!remaining) {
+                markSent();
+                return;
+            }
+            if (typeof saveRecordToFirebase === 'function') {
+                try {
+                    const fbOk = !!(await saveRecordToFirebase(record, record.submissionProofId));
+                    if (fbOk && typeof markPendingRecordSynced === 'function') {
+                        markPendingRecordSynced(record, { syncedFb: true });
+                    }
+                } catch (e) { }
+            }
+            if (typeof flushPendingRecords === 'function') {
+                try { await flushPendingRecords(); } catch (e) { }
+            }
+            const stillRemaining = (typeof getPendingRecords === 'function')
+                ? (getPendingRecords() || []).some(it => it && it.record && it.record.submissionProofId === record.submissionProofId)
+                : false;
+            if (!stillRemaining) {
+                markSent();
+            } else if (tries >= 20) {
+                clearInterval(window.__deliveryRetryTimer);
+                window.__deliveryRetryTimer = null;
+                if (pill) pill.innerHTML = '🟠 TERSIMPAN DI HP — ketuk untuk kirim ulang';
+            }
         } finally { busy = false; }
     };
     if (pill) pill.onclick = attempt;
