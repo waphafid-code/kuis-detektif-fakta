@@ -16,10 +16,11 @@ async function testNoFalseSafetyClaimsWhenCloudFailsOrPending() {
         'result-student-identity': { textContent: '' },
         'result-auto-download-note': { style: { display: 'none' } },
         'proof-id-code': { textContent: '' },
+        'submission-proof-banner': { style: {} },
         'proof-status-pill': { innerHTML: '', style: {}, onclick: null },
         'proof-timestamp-badge': { textContent: '' },
         'proof-details-text': { innerHTML: '' },
-        'proof-title-text': { textContent: '' },
+        'proof-title-text': { textContent: '', style: {} },
         'proof-remedial-badge': { style: { display: 'none' }, textContent: '' },
         'kkm-status-banner': { className: '', innerHTML: '' },
         'result-title': { textContent: '', style: {} },
@@ -117,6 +118,8 @@ async function testNoFalseSafetyClaimsWhenCloudFailsOrPending() {
     await new Promise(r => setImmediate(r));
 
     assert.ok(!fakeEls['proof-details-text'].innerHTML.includes('Tersimpan aman'), 'Saat gagal kirim ke server, DILARANG keras menampilkan kata "Tersimpan aman"!');
+    assert.ok(!fakeEls['proof-title-text'].textContent.includes('BUKTI RESMI: HASIL UJIAN TERVERIFIKASI'), 'Saat gagal kirim ke server, #proof-title-text DILARANG menampilkan "BUKTI RESMI: HASIL UJIAN TERVERIFIKASI"!');
+    assert.ok(fakeEls['proof-title-text'].textContent.includes('BELUM TERKIRIM'), 'Saat gagal kirim ke server, #proof-title-text harus memperingatkan BELUM TERKIRIM!');
     assert.ok(fakeEls['proof-status-pill'].style.background === '#ef4444' || fakeEls['proof-status-pill'].innerHTML.includes('GAGAL'), 'Saat gagal total, pill status harus merah/peringatan keras bahwa nilai BELUM masuk database!');
     assert.ok(!fakeEls['result-desc'].textContent.includes('Nilai telah tersimpan dan terkirim'), 'Saat gagal kirim ke server, result-desc harus memperingatkan bahwa nilai BELUM tercatat di Dasbor Guru!');
     console.log('✅ Test 1 PASS: UI hasil tidak pernah berbohong saat cloud pending ataupun gagal.');
@@ -135,7 +138,9 @@ function testStaticSourcesContainZeroFalseSafetyWording() {
         'Jawaban berhasil diamankan di perangkat & terhubung ke Dasbor Guru',
         'Tenang! Jawaban tersimpan aman di HP',
         'Sedang Mengirim / Tersimpan Aman di Perangkat',
-        'Tersimpan aman di Memori Lokal'
+        'Tersimpan aman di Memori Lokal',
+        'Tersimpan di Cloud Database &amp; Dasbor Guru',
+        'Nilai Anda sudah tersimpan resmi di buku nilai'
     ];
     for (const f of files) {
         const text = fs.readFileSync(path.join(__dirname, f), 'utf8');
@@ -153,6 +158,7 @@ function testHtmlFallbackAndTryoutPdfIncludeCloudStatus() {
         window: {
             addEventListener: () => {},
             removeEventListener: () => {},
+            _isCloudSaveInFlight: false,
             lastCloudDeliveryStatus: { proofId: 'SMAN4-TEST-1', savedToFirebase: false, savedToSupabase: false },
             RaporExcel: {
                 buildSnapshot: () => ({
@@ -162,8 +168,8 @@ function testHtmlFallbackAndTryoutPdfIncludeCloudStatus() {
                     isPassed: true,
                     kkm: 80,
                     maxStreak: 12,
-                    moduleId: 'modul_tryout_terpadu',
-                    moduleTitle: 'Tryout Terpadu Informatika',
+                    moduleId: 'modul_jaringan_keamanan',
+                    moduleTitle: 'Penilaian Harian: Jaringan',
                     proofId: 'SMAN4-TEST-1',
                     isRemedial: false,
                     rows: [{ no: 1, difficulty: 'Mudah', question: 'Q1', result: 'BENAR', points: 100, maxPoints: 100, key: 'A', explanation: 'Ok' }]
@@ -200,7 +206,7 @@ function testHtmlFallbackAndTryoutPdfIncludeCloudStatus() {
         URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
         localStorage: { getItem: () => null },
         getPendingRecords: () => [],
-        isReviewPostponed: () => false,
+        isReviewPostponed: () => true,
         sfxClick: () => {},
         sfxCorrect: () => {},
         sfxSuccess: () => {},
@@ -212,21 +218,47 @@ function testHtmlFallbackAndTryoutPdfIncludeCloudStatus() {
     ctx.window.window = ctx.window;
     vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/dashboard.js'), 'utf8'), ctx);
 
+    // 3A. Failed cloud -> postponed PDF & HTML fallback MUST NOT claim "BUKTI TANDA TERIMA" / "BUKTI RESMI" / "dikumpulkan oleh sistem ujian resmi"
     const okHtml = ctx.downloadFallbackHtmlProof(ctx.window.RaporExcel.buildSnapshot());
     assert.strictEqual(okHtml, true);
-    assert.ok(capturedHtml.includes('BELUM TERKONFIRMASI SERVER'), 'Fallback HTML proof must warn when cloud delivery is unconfirmed');
+    assert.ok(capturedHtml.includes('BELUM TERKIRIM') || capturedHtml.includes('BELUM TERKONFIRMASI'), 'Fallback HTML proof must warn when cloud delivery failed');
+    assert.ok(capturedHtml.includes('CATATAN SKOR LOKAL - BELUM MASUK SERVER GURU!'), 'Fallback HTML proof heading must warn when cloud failed');
+    assert.ok(capturedHtml.includes('BUKAN BUKTI RESMI'), 'Fallback HTML proof must explicitly state BUKAN BUKTI RESMI when cloud failed');
 
     ctx.exportStudentPDF({ isAutoDownload: true });
-    assert.ok(pdfTexts.some(t => t.includes('Status Cloud') && t.includes('BELUM TERKONFIRMASI SERVER')), 'Tryout/Open PDF must include honest Status Cloud text');
+    assert.ok(!pdfTexts.some(t => t.includes('BUKTI TANDA TERIMA PENGUMPULAN UJIAN RESMI')), 'Postponed PDF MUST NOT print official receipt title when cloud failed!');
+    assert.ok(!pdfTexts.some(t => t.includes('telah dikumpulkan oleh sistem ujian resmi')), 'Postponed PDF MUST NOT claim submitted to official exam system when cloud failed!');
+    assert.ok(pdfTexts.some(t => t.includes('BELUM TERKIRIM KE SERVER GURU') || t.includes('BELUM TERCATAT DI DASBOR GURU')), 'Postponed PDF must warn strongly when cloud failed');
 
+    // 3B. In-flight cloud (during synchronous auto-download) -> honest SLIP SEMENTARA
+    ctx.window._isCloudSaveInFlight = true;
+    pdfTexts.length = 0;
+    ctx.exportStudentPDF({ isAutoDownload: true });
+    assert.ok(pdfTexts.some(t => t.includes('SLIP SKOR SEMENTARA')), 'In-flight auto-downloaded PDF must label itself SLIP SKOR SEMENTARA');
+    assert.ok(!pdfTexts.some(t => t.includes('BUKTI TANDA TERIMA PENGUMPULAN UJIAN RESMI')), 'In-flight PDF must NOT falsely claim final official receipt');
+    ctx.window._isCloudSaveInFlight = false;
+
+    // 3C. Tryout / Open-review PDF (!isPostponed) -> failed cloud still warns on top of PDF, full cloud prints Terkirim Penuh
+    ctx.isReviewPostponed = () => false;
+    ctx.window.RaporExcel.buildSnapshot = () => ({
+        score: 85, name: 'HABIBI RIDHO', cls: 'X E 4', isPassed: true, kkm: 80, maxStreak: 12,
+        moduleId: 'modul_tryout_terpadu', moduleTitle: 'Tryout Terpadu Informatika', proofId: 'SMAN4-TEST-1', isRemedial: false,
+        rows: [{ no: 1, difficulty: 'Mudah', question: 'Q1', result: 'BENAR', points: 100, maxPoints: 100, key: 'A', explanation: 'Ok' }]
+    });
+    pdfTexts.length = 0;
+    ctx.exportStudentPDF({ isAutoDownload: true });
+    assert.ok(pdfTexts.some(t => t.includes('Status Cloud') && t.includes('BELUM TERKIRIM KE SERVER GURU')), 'Tryout/Open PDF must warn when cloud failed');
+
+    // 3D. Full cloud (both Firebase & Supabase) -> Official receipt allowed!
+    ctx.isReviewPostponed = () => true;
     ctx.window.lastCloudDeliveryStatus = { proofId: 'SMAN4-TEST-1', savedToFirebase: true, savedToSupabase: true };
     pdfTexts.length = 0;
     capturedHtml = '';
     ctx.downloadFallbackHtmlProof(ctx.window.RaporExcel.buildSnapshot());
     assert.ok(capturedHtml.includes('Terkirim Penuh ke Cloud Guru'), 'Fallback HTML proof must confirm full cloud delivery once both backends succeed');
     ctx.exportStudentPDF({ isAutoDownload: true });
-    assert.ok(pdfTexts.some(t => t.includes('Status Cloud') && t.includes('Terkirim Penuh ke Cloud Guru')), 'Tryout/Open PDF must show Terkirim Penuh once both backends succeed');
-    console.log('✅ Test 3 PASS: Fallback HTML proof & Tryout/Open PDF selalu mencantumkan Status Cloud jujur.');
+    assert.ok(pdfTexts.some(t => t.includes('Status Cloud') && t.includes('Terkirim Penuh ke Cloud Guru')), 'Postponed PDF must show Terkirim Penuh once both backends succeed');
+    console.log('✅ Test 3 PASS: PDF & HTML fallback 100% jujur di kondisi gagal, menunggu, dan terkirim penuh.');
 }
 
 (async () => {

@@ -3759,16 +3759,21 @@ async function finishQuiz() {
         }
     }
 
-    // 🛡️ TAMPILKAN BUKTI RESMI AWAL PADA LAYAR HASIL
+    // 🛡️ TAMPILKAN STATUS PENGIRIMAN JUJUR PADA LAYAR HASIL (BELUM KLAIM RESMI SEBELUM SERVER KONFIRMASI)
     const proofCodeEl = document.getElementById('proof-id-code');
+    const proofBanner = document.getElementById('submission-proof-banner');
     const proofPill = document.getElementById('proof-status-pill');
     const proofTime = document.getElementById('proof-timestamp-badge');
     const proofDetail = document.getElementById('proof-details-text');
 
-    // 🔁 Label tegas bahwa pengiriman ini adalah REMEDIAL
+    // 🔁 Label status sesuai progres pengiriman cloud (berubah ke BUKTI RESMI hanya saat 100% terkonfirmasi)
     const proofTitleEl = document.getElementById('proof-title-text');
     const remBadgeEl = document.getElementById('proof-remedial-badge');
-    if (proofTitleEl) proofTitleEl.textContent = isRemedialSession ? 'BUKTI RESMI: HASIL REMEDIAL TERVERIFIKASI' : 'BUKTI RESMI: HASIL UJIAN TERVERIFIKASI';
+    if (proofTitleEl) proofTitleEl.textContent = isRemedialSession ? 'STATUS PENGIRIMAN REMEDIAL (MENUNGGU SERVER)' : 'STATUS PENGIRIMAN UJIAN (MENUNGGU SERVER)';
+    if (proofBanner) {
+        proofBanner.style.background = 'rgba(59, 130, 246, 0.12)';
+        proofBanner.style.borderColor = 'rgba(59, 130, 246, 0.45)';
+    }
     if (remBadgeEl) {
         if (isRemedialSession) {
             const beforeScore = remedialSourceRecord ? remedialSourceRecord.score : 0;
@@ -3792,9 +3797,21 @@ async function finishQuiz() {
         const pCard = document.getElementById('review-postponed-card');
         const pDesc = pCard ? pCard.querySelector('p') : null;
         const pBadge = document.getElementById('review-postponed-badge');
+        const noteAutoEl = document.getElementById('result-auto-download-note');
         const safeDest = typeof escapeHtml === 'function' ? escapeHtml(destName) : destName;
 
         if (state === 'full') {
+            if (proofTitleEl) {
+                proofTitleEl.textContent = isRemedialSession ? 'BUKTI RESMI: HASIL REMEDIAL TERVERIFIKASI' : 'BUKTI RESMI: HASIL UJIAN TERVERIFIKASI';
+                if (proofTitleEl.style) proofTitleEl.style.color = '#10b981';
+            }
+            if (proofBanner) {
+                proofBanner.style.background = 'rgba(16, 185, 129, 0.12)';
+                proofBanner.style.borderColor = 'rgba(16, 185, 129, 0.45)';
+            }
+            if (noteAutoEl && noteAutoEl.style.display !== 'none') {
+                noteAutoEl.innerHTML = '📥 Salinan sementara tadi sudah terunduh otomatis. ✅ <strong>Server kini SUDAH mengonfirmasi nilai</strong> — klik <strong>Unduh Rapor / Bukti PDF</strong> di bawah bila butuh salinan berstatus HIJAU.';
+            }
             if (dEl) {
                 if (isRemedialSession) {
                     dEl.textContent = isPassed
@@ -3809,6 +3826,14 @@ async function finishQuiz() {
             }
             if (pBadge) pBadge.innerHTML = '✅ Status: <strong>Terkonfirmasi Masuk Server Guru (Firebase &amp; Supabase)</strong>';
         } else if (state === 'partial') {
+            if (proofTitleEl) {
+                proofTitleEl.textContent = 'STATUS PENGIRIMAN: TERKIRIM PARSIAL (BELUM LENGKAP)';
+                if (proofTitleEl.style) proofTitleEl.style.color = '#f59e0b';
+            }
+            if (proofBanner) {
+                proofBanner.style.background = 'rgba(245, 158, 11, 0.12)';
+                proofBanner.style.borderColor = 'rgba(245, 158, 11, 0.5)';
+            }
             if (dEl) {
                 dEl.textContent = `⚠️ Perhatian ${studentName}: Nilai akhir ${displayScore}/100 baru masuk ke ${destName}, masih mencoba mengirim ke server cadangan. JANGAN tutup halaman dulu sampai status berubah hijau!`;
             }
@@ -3817,6 +3842,17 @@ async function finishQuiz() {
             }
             if (pBadge) pBadge.innerHTML = `⚠️ Status: <strong>Terkirim Parsial (${safeDest}) — Jangan Tutup Halaman</strong>`;
         } else if (state === 'failed' || state === 'error') {
+            if (proofTitleEl) {
+                proofTitleEl.textContent = 'PERINGATAN: NILAI BELUM TERKIRIM KE SERVER GURU';
+                if (proofTitleEl.style) proofTitleEl.style.color = '#ef4444';
+            }
+            if (proofBanner) {
+                proofBanner.style.background = 'rgba(239, 68, 68, 0.14)';
+                proofBanner.style.borderColor = 'rgba(239, 68, 68, 0.65)';
+            }
+            if (noteAutoEl && noteAutoEl.style.display !== 'none') {
+                noteAutoEl.innerHTML = '⛔ <strong>Nilai BELUM masuk ke server guru!</strong> File sementara yang sempat terunduh berstatus <strong>BELUM TERKONFIRMASI SERVER</strong> dan BUKAN bukti pengumpulan resmi.';
+            }
             if (dEl) {
                 dEl.textContent = `⛔ PERINGATAN ${studentName}: Nilai akhir ${displayScore}/100 BELUM TERKIRIM ke database guru (Firebase/Supabase) karena gangguan koneksi atau server sibuk! JANGAN tutup halaman ini — aktifkan internet & ketuk kotak status merah di bawah untuk kirim ulang, atau tunjukkan layar ini ke Guru.`;
             }
