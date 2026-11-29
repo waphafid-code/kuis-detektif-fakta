@@ -6087,7 +6087,7 @@ function exportStudentPDF(options) {
             const isOutboxPending = (typeof getPendingRecords === 'function')
                 ? (getPendingRecords() || []).some(it => it && it.record && it.record.submissionProofId === proofId)
                 : false;
-            let cloudStatusPdfText = 'Sedang Mengirim / Tersimpan Aman di Perangkat';
+            let cloudStatusPdfText = 'BELUM TERKONFIRMASI SERVER (Jangan tutup tab hingga status HIJAU)';
             if (stCloud && stCloud.savedToFirebase && stCloud.savedToSupabase && !isOutboxPending) {
                 cloudStatusPdfText = 'Terkirim Penuh ke Cloud Guru (Firebase & Supabase)';
             } else if (stCloud && (stCloud.savedToFirebase || stCloud.savedToSupabase)) {

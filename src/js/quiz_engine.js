@@ -3780,23 +3780,63 @@ async function finishQuiz() {
     if (proofCodeEl) proofCodeEl.textContent = proofCode;
     if (proofTime) proofTime.textContent = `Waktu: ${clockStr} • ${record.date}`;
     if (proofPill) {
-        proofPill.innerHTML = '⏳ MENGIRIM KE CLOUD...';
+        proofPill.innerHTML = '⏳ MENGIRIM KE DATABASE GURU...';
         proofPill.style.background = '#3b82f6';
     }
     if (proofDetail) {
-        proofDetail.innerHTML = `Jawaban berhasil dikumpulkan • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
+        proofDetail.innerHTML = `⏳ Sedang mengirim jawaban ke Server Firebase &amp; Supabase — JANGAN tutup halaman sampai status hijau! • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
     }
 
+    const syncResultTextsToCloudStatus = (state, destName = '') => {
+        const dEl = document.getElementById('result-desc');
+        const pCard = document.getElementById('review-postponed-card');
+        const pDesc = pCard ? pCard.querySelector('p') : null;
+        const pBadge = document.getElementById('review-postponed-badge');
+        const safeDest = typeof escapeHtml === 'function' ? escapeHtml(destName) : destName;
+
+        if (state === 'full') {
+            if (dEl) {
+                if (isRemedialSession) {
+                    dEl.textContent = isPassed
+                        ? `Selamat ${studentName}! Capaian ujian remedial ${finalScore}/100 (disesuaikan batas KKM ${displayScore}/${KKM}). Nilai perbaikan telah TERKONFIRMASI masuk ke server Firebase & Supabase (Dasbor Guru).`
+                        : `Remedial selesai (${displayScore}/${KKM}). Nilai perbaikan telah TERKONFIRMASI masuk ke server Firebase & Supabase (Dasbor Guru).`;
+                } else {
+                    dEl.textContent = `Nilai akhir Anda ${displayScore} dari 100 (KKM ${KKM}). Pengiriman TERKONFIRMASI masuk ke kedua database Dasbor Guru (Firebase & Supabase).`;
+                }
+            }
+            if (pDesc) {
+                pDesc.innerHTML = 'Nilai Anda telah <strong>terkonfirmasi masuk di Server Dasbor Guru</strong> <strong>Bpk. MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.</strong> Untuk mencegah kecurangan dan kebocoran soal kuis harian, laporan kunci jawaban dilindungi oleh guru.';
+            }
+            if (pBadge) pBadge.innerHTML = '✅ Status: <strong>Terkonfirmasi Masuk Server Guru (Firebase &amp; Supabase)</strong>';
+        } else if (state === 'partial') {
+            if (dEl) {
+                dEl.textContent = `⚠️ Perhatian ${studentName}: Nilai akhir ${displayScore}/100 baru masuk ke ${destName}, masih mencoba mengirim ke server cadangan. JANGAN tutup halaman dulu sampai status berubah hijau!`;
+            }
+            if (pDesc) {
+                pDesc.innerHTML = `⚠️ Nilai baru masuk ke <strong>${safeDest}</strong>, masih menyinkronkan ke server guru lainnya. Jangan tutup halaman ini sebelum status hijau.`;
+            }
+            if (pBadge) pBadge.innerHTML = `⚠️ Status: <strong>Terkirim Parsial (${safeDest}) — Jangan Tutup Halaman</strong>`;
+        } else if (state === 'failed' || state === 'error') {
+            if (dEl) {
+                dEl.textContent = `⛔ PERINGATAN ${studentName}: Nilai akhir ${displayScore}/100 BELUM TERKIRIM ke database guru (Firebase/Supabase) karena gangguan koneksi atau server sibuk! JANGAN tutup halaman ini — aktifkan internet & ketuk kotak status merah di bawah untuk kirim ulang, atau tunjukkan layar ini ke Guru.`;
+            }
+            if (pDesc) {
+                pDesc.innerHTML = '⛔ <strong>NILAI BELUM MASUK KE SERVER DASBOR GURU</strong> karena koneksi gagal. Nyalakan internet dan ketuk tombol kirim ulang di atas, jangan tutup halaman sebelum status hijau.';
+            }
+            if (pBadge) pBadge.innerHTML = '🔴 Status: <strong>BELUM MASUK DATABASE GURU — Koneksi Gagal</strong>';
+        }
+    };
+
     // 🛡️ FAILSAFE TIMER (Maksimal 2.0 Detik):
-    // Memastikan status pill TIDAK PERNAH menggantung atau berputar tanpa akhir!
+    // Jujur memberi tahu siswa agar tidak menutup halaman selama server belum membalas!
     let proofPillFinalized = false;
     const failsafeTimer = setTimeout(() => {
         if (!proofPillFinalized && proofPill) {
             proofPillFinalized = true;
-            proofPill.innerHTML = '⏳ TERSIMPAN DI HP — MASIH MENGIRIM KE GURU...';
+            proofPill.innerHTML = '⏳ MENUNGGU KONFIRMASI SERVER — JANGAN TUTUP HALAMAN!';
             proofPill.style.background = '#f59e0b';
             if (proofDetail) {
-                proofDetail.innerHTML = `Jawaban berhasil diamankan di perangkat & terhubung ke Dasbor Guru (Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.) • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
+                proofDetail.innerHTML = `⏳ Server belum membalas konfirmasi penerimaan nilai. Tetap buka halaman ini sampai status berubah HIJAU! • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
             }
         }
     }, 2000);
@@ -3827,21 +3867,26 @@ async function finishQuiz() {
                     proofPill.innerHTML = `🟡 TERKIRIM PARSIAL (${cloudDestName}) — menyinkronkan penuh...`;
                     proofPill.style.background = '#f59e0b';
                     proofPill.style.cursor = 'pointer';
-                    startDeliveryRetry(record, proofPill, proofDetail);
+                    startDeliveryRetry(record, proofPill, proofDetail, () => syncResultTextsToCloudStatus('full', 'Firebase & Supabase'));
                 } else {
-                    proofPill.innerHTML = '🟠 BELUM TERKIRIM KE GURU — mengirim ulang otomatis (ketuk untuk coba sekarang)';
-                    proofPill.style.background = '#f59e0b';
+                    proofPill.innerHTML = '🔴 BELUM TERKIRIM KE GURU — KETUK UNTUK COBA LAGI';
+                    proofPill.style.background = '#ef4444';
                     proofPill.style.cursor = 'pointer';
-                    startDeliveryRetry(record, proofPill, proofDetail);
+                    startDeliveryRetry(record, proofPill, proofDetail, () => syncResultTextsToCloudStatus('full', 'Firebase & Supabase'));
                 }
             }
             if (proofDetail) {
-                proofDetail.innerHTML = anyCloudSaved
-                    ? `Tersimpan di Cloud Database (${cloudDestName}) & Dasbor Guru (Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.) • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`
-                    : `Tersimpan aman di Memori Lokal & Otomatis Tersinkron ke Dasbor Guru • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
+                if (bothCloudSaved) {
+                    proofDetail.innerHTML = `✅ Terkonfirmasi masuk di Kedua Database (${cloudDestName}) &amp; Dasbor Guru • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
+                } else if (anyCloudSaved) {
+                    proofDetail.innerHTML = `⚠️ Baru masuk ke ${cloudDestName}, masih mengirim ke server cadangan. Jangan tutup halaman sampai hijau • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
+                } else {
+                    proofDetail.innerHTML = `⛔ PERINGATAN: Nilai BELUM masuk ke Firebase maupun Supabase (belum tercatat di Dasbor Guru)! Jangan tutup browser, nyalakan internet lalu ketuk kotak merah di atas • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
+                }
             }
+            syncResultTextsToCloudStatus(bothCloudSaved ? 'full' : (anyCloudSaved ? 'partial' : 'failed'), cloudDestName);
         } catch (errSave) {
-            console.error('saveRecord gagal, memicu cadangan darurat lokal:', errSave);
+            console.error('saveRecord gagal:', errSave);
             clearTimeout(failsafeTimer);
             proofPillFinalized = true;
             try {
@@ -3859,12 +3904,15 @@ async function finishQuiz() {
                 }
             } catch (e) { }
             if (proofPill) {
-                proofPill.innerHTML = '🟢 TERSIMPAN AMAN DI PERANGKAT';
-                proofPill.style.background = '#10b981';
+                proofPill.innerHTML = '🔴 GAGAL KIRIM — NILAI BELUM TERCATAT DI DATABASE GURU';
+                proofPill.style.background = '#ef4444';
+                proofPill.style.cursor = 'pointer';
+                startDeliveryRetry(record, proofPill, proofDetail, () => syncResultTextsToCloudStatus('full', 'Firebase & Supabase'));
             }
             if (proofDetail) {
-                proofDetail.innerHTML = `Tersimpan aman di Perangkat Siswa & Siap Disinkronkan ke Guru • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
+                proofDetail.innerHTML = `⛔ Terjadi gangguan pengiriman — nilai BELUM masuk ke Dasbor Guru! Jangan tutup halaman, nyalakan internet &amp; ketuk kotak merah atau lapor ke Guru • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${proofCode}</strong>`;
             }
+            syncResultTextsToCloudStatus('error', '');
         } finally {
             window._isCloudSaveInFlight = false;
         }
@@ -3938,35 +3986,35 @@ async function finishQuiz() {
         if (isPassed) {
             titleEl.textContent = '🎉 Selamat! Remedial Berhasil Tuntas!';
             titleEl.style.color = 'var(--success)';
-            descEl.textContent = `Luar biasa ${studentName}! Anda berhasil memperbaiki pemahaman konsep dengan capaian ujian ${finalScore} dari 100. Sesuai ketentuan akademik, nilai akhir remedial disesuaikan menjadi batas KKM ${displayScore} (Standar KKM: ${KKM}). Nilai perbaikan telah resmi tercatat di Dasbor Guru.`;
+            descEl.textContent = `Capaian ujian remedial Anda ${finalScore} dari 100 (nilai akhir disesuaikan batas KKM ${displayScore}/${KKM}). ⏳ Sedang mengirim dan memverifikasi ke Server Guru... jangan tutup halaman sebelum status HIJAU.`;
             if (typeof sfxVictory === 'function') sfxVictory();
             if (typeof shootConfetti === 'function') shootConfetti();
             if (typeof spawnRandomEmojis === 'function') spawnRandomEmojis('🎉', 4);
         } else {
-            titleEl.textContent = '✅ Remedial Selesai & Nilai Terkirim ke Guru';
+            titleEl.textContent = '⏳ Remedial Selesai — Mengirim Nilai ke Server...';
             titleEl.style.color = '#38bdf8';
-            descEl.textContent = `Nilai akhir perbaikan Anda (${displayScore} dari 100) telah berhasil dikirim ke Dasbor Guru (Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.). Standar KKM adalah ${KKM}. Pelajari ulasan pembahasan di bawah untuk memperdalam konsep.`;
+            descEl.textContent = `Nilai akhir perbaikan Anda ${displayScore} dari 100 (KKM ${KKM}). ⏳ Sedang mengirim ke Server Guru — JANGAN tutup halaman ini sebelum status pengumpulan berwarna HIJAU.`;
             if (typeof sfxWrong === 'function') sfxWrong();
         }
     } else {
         if (displayScore >= 90) {
             titleEl.textContent = '🏆 Evaluasi Cemerlang — Nilai Sempurna!';
             titleEl.style.color = 'var(--success)';
-            descEl.textContent = `Luar biasa ${studentName}! Nilai akhir Anda ${displayScore} dari 100 (Melampaui KKM ${KKM}). Nilai telah tersimpan dan terkirim ke Dasbor Guru (Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.).`;
+            descEl.textContent = `Luar biasa ${studentName}! Nilai akhir Anda ${displayScore} dari 100 (KKM ${KKM}). ⏳ Sedang mengirim nilai ke Server Guru — jangan tutup halaman sebelum status berwarna HIJAU.`;
             if (typeof sfxVictory === 'function') sfxVictory();
             if (typeof shootConfetti === 'function') shootConfetti();
             if (typeof spawnRandomEmojis === 'function') spawnRandomEmojis('🏆', 6);
         } else if (displayScore >= 80) {
             titleEl.textContent = '🎉 Kompeten — Lulus Memenuhi KKM!';
             titleEl.style.color = 'var(--success)';
-            descEl.textContent = `Selamat ${studentName}! Anda dinyatakan LULUS dengan nilai akhir ${displayScore} dari 100 (Batas KKM: ${KKM}). Nilai telah tersimpan dan terkirim ke Dasbor Guru (Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.).`;
+            descEl.textContent = `Selamat ${studentName}! Nilai akhir Anda ${displayScore} dari 100 (KKM ${KKM}). ⏳ Sedang mengirim nilai ke Server Guru — jangan tutup halaman sebelum status berwarna HIJAU.`;
             if (typeof sfxVictory === 'function') sfxVictory();
             if (typeof shootConfetti === 'function') shootConfetti();
             if (typeof spawnRandomEmojis === 'function') spawnRandomEmojis('🎉', 4);
         } else {
-            titleEl.textContent = '✅ Evaluasi Selesai & Nilai Berhasil Dikirim ke Guru!';
+            titleEl.textContent = '⏳ Evaluasi Selesai — Mengirim Nilai ke Server...';
             titleEl.style.color = 'var(--success)';
-            descEl.textContent = `Jawaban Anda telah lengkap terkirim ke Dasbor Guru (Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.) dengan nilai akhir ${displayScore} dari 100 (Standar KKM: ${KKM}). Jika ingin memperbaiki nilai pada butir soal yang belum tepat, tersedia fitur Remedial Mandiri di bawah (opsional).`;
+            descEl.textContent = `Nilai akhir Anda ${displayScore} dari 100 (KKM ${KKM}). ⏳ Sedang mengirim jawaban ke Server Guru — jangan tutup halaman sebelum status HIJAU.`;
             if (typeof sfxCorrect === 'function') sfxCorrect();
         }
     }
@@ -4004,7 +4052,7 @@ async function finishQuiz() {
             postponedCard.style.display = 'block';
             const postponedDesc = postponedCard.querySelector('p');
             if (postponedDesc) {
-                postponedDesc.innerHTML = 'Nilai Anda telah <strong>berhasil dikumpulkan &amp; tersimpan resmi</strong> di Dasbor Guru <strong>Bpk. MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.</strong> Untuk mencegah kecurangan dan kebocoran soal kuis harian, laporan kunci jawaban dilindungi oleh guru.';
+                postponedDesc.innerHTML = '⏳ <strong>Sedang mengirim dan memverifikasi nilai ke Server Guru</strong> (Bpk. MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.)... Jangan tutup halaman sebelum status pengumpulan berwarna HIJAU. Untuk mencegah kebocoran soal, kunci jawaban dilindungi oleh guru.';
             }
         }
         if (btnToggleReview) btnToggleReview.style.display = 'none';
@@ -4364,13 +4412,19 @@ window.closeExamGuide = closeExamGuide;
 // ============================================================
 
 // 📤 Kirim ulang otomatis bila pengiriman ke cloud gagal (sinyal HP lemah). Berhenti saat sukses.
-function startDeliveryRetry(record, pill, detailEl) {
+function startDeliveryRetry(record, pill, detailEl, onFullSentCallback) {
     if (window.__deliveryRetryTimer) clearInterval(window.__deliveryRetryTimer);
     let tries = 0, busy = false;
     const markSent = () => {
         clearInterval(window.__deliveryRetryTimer); window.__deliveryRetryTimer = null;
+        if (typeof window !== 'undefined') {
+            window.lastCloudDeliveryStatus = { proofId: record.submissionProofId || '', savedToFirebase: true, savedToSupabase: true };
+        }
         if (pill) { pill.innerHTML = '🟢 100% TERKIRIM KE CLOUD'; pill.style.background = '#10b981'; pill.style.cursor = ''; pill.onclick = null; }
-        if (detailEl) detailEl.innerHTML = `Nilai berhasil terkirim ke Dasbor Guru • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${record.submissionProofId || ''}</strong>`;
+        if (detailEl) detailEl.innerHTML = `✅ Terkonfirmasi masuk ke Database Guru (Firebase &amp; Supabase) • No. Bukti: <strong style="color:var(--accent); font-family:monospace;">${record.submissionProofId || ''}</strong>`;
+        if (typeof onFullSentCallback === 'function') {
+            try { onFullSentCallback(); } catch (e) { }
+        }
     };
     const attempt = async () => {
         if (busy) return; busy = true; tries++;
@@ -4404,7 +4458,10 @@ function startDeliveryRetry(record, pill, detailEl) {
             } else if (tries >= 20) {
                 clearInterval(window.__deliveryRetryTimer);
                 window.__deliveryRetryTimer = null;
-                if (pill) pill.innerHTML = '🟠 TERSIMPAN DI HP — ketuk untuk kirim ulang';
+                if (pill) {
+                    pill.innerHTML = '🔴 BELUM MASUK KE DATABASE GURU — nyalakan internet &amp; ketuk untuk coba lagi';
+                    pill.style.background = '#ef4444';
+                }
             }
         } finally { busy = false; }
     };
@@ -4788,7 +4845,7 @@ function updateNetworkStatusDisplay(isOnline) {
     if (!isOnline) {
         banner.className = 'network-status-banner offline';
         if (icon) icon.textContent = '📡';
-        if (text) text.textContent = 'Sinyal terputus: Tenang! Jawaban tersimpan aman di HP. Kuis tetap bisa Anda kerjakan hingga tuntas.';
+        if (text) text.textContent = 'Sinyal terputus! Pastikan koneksi internet menyala sebelum menekan Kirim agar nilai langsung masuk ke database Guru.';
         banner.style.display = 'flex';
     } else {
         banner.className = 'network-status-banner online';

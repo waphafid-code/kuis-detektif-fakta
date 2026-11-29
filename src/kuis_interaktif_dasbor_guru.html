@@ -570,7 +570,7 @@
             <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;" id="resume-student-info">-</div>
         </div>
         <p style="font-size: 0.82rem; color: #34d399; margin-bottom: 20px;">
-            ✅ Seluruh jawaban dan skor Anda sebelumnya tetap tersimpan aman!
+            💾 Progres sementara tercatat di browser ini (baru dikirim ke database Guru setelah kuis selesai).
         </p>
         <div class="modal-actions" style="gap: 10px;">
             <button class="btn btn-secondary" onclick="discardQuizSession()">Mulai Baru 🔄</button>
@@ -1137,7 +1137,7 @@
             <!-- 📡 OFFLINE RESILIENCE BANNER -->
             <div id="quiz-network-status-banner" class="network-status-banner" style="display: none;">
                 <span id="network-banner-icon">📡</span>
-                <span id="network-banner-text">Sinyal terputus: Tenang! Jawaban tersimpan aman di HP. Kuis tetap bisa Anda kerjakan hingga tuntas.</span>
+                <span id="network-banner-text">Sinyal terputus! Pastikan koneksi internet menyala sebelum menekan Kirim agar nilai langsung masuk ke database Guru.</span>
             </div>
             <div class="quiz-header">
                 <div class="agent-info">
@@ -1265,7 +1265,7 @@
                     <div class="remedial-icon">🔁</div>
                     <div class="remedial-text">
                         <h4>Pilihan Remedial Mandiri (Opsional)</h4>
-                        <p>Nilai Anda sudah tersimpan resmi di buku nilai. Anda memiliki <strong id="remedial-card-count" style="color: #fbbf24;">0</strong> butir soal yang belum tepat. Ikuti remedial mandiri ini untuk memperbaiki pemahaman konsep dan menaikkan nilai rapor jika diinginkan.</p>
+                        <p>Anda memiliki <strong id="remedial-card-count" style="color: #fbbf24;">0</strong> butir soal yang belum tepat. Ikuti remedial mandiri ini untuk memperbaiki pemahaman konsep dan menaikkan nilai rapor jika diinginkan.</p>
                     </div>
                 </div>
                 <button type="button" class="btn btn-warning pulse-glow" onclick="openRemedialBriefing()" style="flex-shrink:0; white-space:nowrap; padding:10px 20px; font-weight:800; background:linear-gradient(135deg, #f59e0b, #d97706); color:#fff; border:none; box-shadow:0 4px 14px rgba(245,158,11,0.4);">
@@ -1295,10 +1295,10 @@
                     Rapor Butir Soal &amp; Kunci Pembahasan Ditunda oleh Guru
                 </h4>
                 <p style="font-size: 0.88rem; color: var(--text-secondary); line-height: 1.5; margin: 0 auto; max-width: 520px;">
-                    Jawaban Anda telah <strong>berhasil dikumpulkan &amp; tersimpan resmi</strong> di Dasbor Guru <strong>Bpk. MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.</strong> Untuk menjaga kerahasiaan soal selama ujian berlangsung, rincian butir soal dan kunci pembahasan akan dibuka setelah seluruh sesi ujian selesai.
+                    ⏳ <strong>Sedang mengirim dan memverifikasi nilai ke Server Guru</strong> <strong>Bpk. MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.</strong> Untuk menjaga kerahasiaan soal selama ujian berlangsung, rincian butir soal dan kunci pembahasan akan dibuka setelah seluruh sesi ujian selesai.
                 </p>
-                <div style="margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; padding: 6px 16px; background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.35); border-radius: 20px; color: #cbd5e1;">
-                    🛡️ Status: <strong>Terkirim Aman ke Server Guru</strong>
+                <div id="review-postponed-badge" style="margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; padding: 6px 16px; background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.35); border-radius: 20px; color: #cbd5e1;">
+                    ⏳ Status: <strong>Sedang Mengirim ke Server Guru...</strong>
                 </div>
             </div>
 

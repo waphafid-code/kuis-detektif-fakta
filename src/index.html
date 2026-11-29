@@ -773,7 +773,7 @@
                 </div>
             </div>
             <p style="font-size: 0.82rem; color: #34d399; margin-bottom: 20px;">
-                ✅ Seluruh jawaban dan skor Anda sebelumnya tetap tersimpan aman!
+                💾 Progres sementara tercatat di browser ini (baru dikirim ke database Guru setelah kuis selesai).
             </p>
             <div class="modal-actions" style="gap: 10px;">
                 <button class="btn btn-secondary" onclick="discardQuizSession()">Mulai Baru 🔄</button>
@@ -1459,8 +1459,8 @@
                 <!-- 📡 OFFLINE RESILIENCE BANNER -->
                 <div id="quiz-network-status-banner" class="network-status-banner" style="display: none;">
                     <span id="network-banner-icon">📡</span>
-                    <span id="network-banner-text">Sinyal terputus: Tenang! Jawaban tersimpan aman di HP. Kuis tetap
-                        bisa Anda kerjakan hingga tuntas.</span>
+                    <span id="network-banner-text">Sinyal terputus! Pastikan koneksi internet menyala sebelum menekan
+                        Kirim agar nilai langsung masuk ke database Guru.</span>
                 </div>
                 <div class="quiz-header">
                     <div class="agent-info">
@@ -1669,14 +1669,14 @@
                     </h4>
                     <p
                         style="font-size: 0.88rem; color: var(--text-secondary); line-height: 1.5; margin: 0 auto; max-width: 520px;">
-                        Jawaban Anda telah <strong>berhasil dikumpulkan &amp; tersimpan resmi</strong> di Dasbor Guru
+                        ⏳ <strong>Sedang mengirim dan memverifikasi nilai ke Server Guru</strong>
                         <strong>Bpk. MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.</strong> Untuk menjaga kerahasiaan soal selama
                         ujian berlangsung, rincian butir soal dan kunci pembahasan akan dibuka setelah seluruh sesi
                         ujian selesai.
                     </p>
-                    <div
+                    <div id="review-postponed-badge"
                         style="margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; padding: 6px 16px; background: rgba(99, 102, 241, 0.12); border: 1px solid rgba(99, 102, 241, 0.35); border-radius: 20px; color: #cbd5e1;">
-                        🛡️ Status: <strong>Terkirim Aman ke Server Guru</strong>
+                        ⏳ Status: <strong>Sedang Mengirim ke Server Guru...</strong>
                     </div>
                 </div>
 
