@@ -792,6 +792,12 @@ async function saveRecord(record) {
     if (typeof saveRecordsToIDB === 'function') saveRecordsToIDB(compactedMerged);
 
     // 📝 WRITE-AHEAD OUTBOX: Daftarkan ke antrean SEBELUM kirim cloud agar aman jika tab ditutup cepat
+    const inFlightSig = (typeof getOutboxRecordSignature === 'function') ? getOutboxRecordSignature(compactRecord) : null;
+    if (typeof window !== 'undefined') {
+        if (!(window.__inFlightCloudSyncKeys instanceof Set)) window.__inFlightCloudSyncKeys = new Set();
+        window.__inFlightCloudSyncKeys.add(proofCode);
+        if (inFlightSig) window.__inFlightCloudSyncKeys.add(inFlightSig);
+    }
     if (typeof queueRecordForSync === 'function') {
         try {
             queueRecordForSync(compactRecord, { syncedFb: false, syncedSb: false });
@@ -915,19 +921,26 @@ async function saveRecord(record) {
     })();
     syncPromises.push(spTask);
 
-    if (syncPromises.length > 0) {
-        await Promise.allSettled(syncPromises);
-    }
+    try {
+        if (syncPromises.length > 0) {
+            await Promise.allSettled(syncPromises);
+        }
 
-    // 3. Perbarui status outbox secara independen per-backend:
-    // Hanya dianggap tuntas jika KEDUA backend (Firebase & Supabase) sudah menerima data.
-    if (typeof markPendingRecordSynced === 'function') {
-        markPendingRecordSynced(compactRecord, { syncedFb: savedToFirebase, syncedSb: savedToSupabase });
-    } else if ((!savedToSupabase || !savedToFirebase) && typeof queueRecordForSync === 'function') {
-        queueRecordForSync(compactRecord, { syncedFb: savedToFirebase, syncedSb: savedToSupabase });
-    }
-    if (savedToFirebase && savedToSupabase && typeof recordCloudSyncSuccess === 'function') {
-        recordCloudSyncSuccess(compactRecord);
+        // 3. Perbarui status outbox secara independen per-backend:
+        // Hanya dianggap tuntas jika KEDUA backend (Firebase & Supabase) sudah menerima data.
+        if (typeof markPendingRecordSynced === 'function') {
+            markPendingRecordSynced(compactRecord, { syncedFb: savedToFirebase, syncedSb: savedToSupabase });
+        } else if ((!savedToSupabase || !savedToFirebase) && typeof queueRecordForSync === 'function') {
+            queueRecordForSync(compactRecord, { syncedFb: savedToFirebase, syncedSb: savedToSupabase });
+        }
+        if (savedToFirebase && savedToSupabase && typeof recordCloudSyncSuccess === 'function') {
+            recordCloudSyncSuccess(compactRecord);
+        }
+    } finally {
+        if (typeof window !== 'undefined' && window.__inFlightCloudSyncKeys instanceof Set) {
+            window.__inFlightCloudSyncKeys.delete(proofCode);
+            if (inFlightSig) window.__inFlightCloudSyncKeys.delete(inFlightSig);
+        }
     }
 
     // 4. Cadangan ke server Node.js lokal (hanya jika dev server lokal berjalan)

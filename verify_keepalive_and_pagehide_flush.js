@@ -70,6 +70,61 @@ console.log('=== VERIFIKASI KEEPALIVE OUTBOX FLUSH & SUPABASE WEEKLY KEEPALIVE =
     assert.ok(yml.includes('DEFAULT_SUPABASE_URL') && yml.includes('/rest/v1/quiz_results?select=id&limit=1'), 'Workflow harus melakukan ping read-only ringan ke quiz_results');
     console.log('✅ Test 3 PASS: GitHub Actions supabase-keepalive.yml valid.');
 
+    // 4. Uji dedup in-flight antara saveRecord() dan flushPendingRecords({ fastKeepalive: true })
+    let releaseSlowFetch;
+    const slowFetchGate = new Promise(r => { releaseSlowFetch = r; });
+    const racePostCalls = [];
+    const raceCtx = vm.createContext({
+        window: Object.assign({ addEventListener: () => {}, location: { hostname: '' } }, {}),
+        document: { getElementById: () => null, addEventListener: () => {} },
+        localStorage: (() => {
+            const m = new Map();
+            return { getItem: k => m.has(k) ? m.get(k) : null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) };
+        })(),
+        sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        navigator: { onLine: true },
+        supabaseClient: null,
+        saveRecordToFirebase: async () => true,
+        fetch: async (url, opts) => {
+            racePostCalls.push({ url, opts: opts || {} });
+            await slowFetchGate;
+            return { ok: true, status: 201, text: async () => '' };
+        },
+        console, Date, Math, JSON, Set, Map, Array, Object, String, Number, Boolean, Promise, Error, setTimeout, clearTimeout,
+        CustomEvent: function CustomEvent(name, cfg) { this.type = name; this.detail = cfg && cfg.detail; }
+    });
+    raceCtx.window.window = raceCtx.window;
+    raceCtx.window.dispatchEvent = () => {};
+    vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/storage.js'), 'utf8'), raceCtx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/audio.js'), 'utf8'), raceCtx);
+
+    const savePromise = raceCtx.saveRecord({
+        name: 'PUTRI NAJLA ANDRIKA',
+        class: 'X E 2',
+        score: 96,
+        correct: 17,
+        total: 20,
+        moduleId: 'modul_jaringan_keamanan',
+        duration: '12m 10s',
+        time: '12:34 WIB',
+        date: '29/11/2026'
+    });
+    // Tunggu sebentar agar saveRecord sampai ke fetch REST Supabase, lalu panggil flushPendingRecords({ fastKeepalive: true })
+    await new Promise(r => setTimeout(r, 20));
+    const concurrentFlushed = await raceCtx.window.flushPendingRecords({ fastKeepalive: true });
+    assert.strictEqual(concurrentFlushed, 0, 'flushPendingRecords tidak boleh mengirim ulang item yang sedang in-flight di saveRecord()');
+    assert.strictEqual(racePostCalls.length, 1, 'Total HTTP POST ke Supabase harus tepat 1 (bebas duplikasi mikrodetik)');
+    releaseSlowFetch();
+    await savePromise;
+    console.log('✅ Test 4 PASS: Guard __inFlightCloudSyncKeys mencegah double-POST antara saveRecord dan flushPendingRecords.');
+
+    // 5. Cek resume modal menampilkan nama modul secara eksplisit dan restoreQuizSession memanggil setActiveModuleId
+    assert.ok(
+        qe.includes('Modul: ${modTitle}') && qe.includes('QuizManager.setActiveModuleId(modId, false)'),
+        'checkUnfinishedSession harus menampilkan nama modul pada #resume-student-info dan restoreQuizSession harus memanggil setActiveModuleId'
+    );
+    console.log('✅ Test 5 PASS: Modal resume menampilkan nama modul dengan jelas.');
+
     console.log('ALL KEEPALIVE & PAGEHIDE FLUSH REGRESSION TESTS PASSED!');
 })().catch((err) => {
     console.error(err);

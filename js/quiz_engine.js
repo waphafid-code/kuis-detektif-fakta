@@ -288,8 +288,9 @@ function checkUnfinishedSession() {
                 return;
             }
             const totalQ = (data.shuffledQuizOrder && data.shuffledQuizOrder.length) || (window.quizData && window.quizData.length) || 20;
+            const modTitle = (typeof moduleTitleFor === 'function') ? moduleTitleFor(modId) : modId;
             document.getElementById('resume-student-name').textContent = data.studentName;
-            document.getElementById('resume-student-info').textContent = `Kelas: ${data.studentClass || '-'} · Sedang di Soal #${(data.currentQ || 0) + 1} dari ${totalQ} (Poin: ${data.earnedPointsTotal || 0})`;
+            document.getElementById('resume-student-info').textContent = `Modul: ${modTitle} · Kelas: ${data.studentClass || '-'} · Sedang di Soal #${(data.currentQ || 0) + 1} dari ${totalQ} (Poin: ${data.earnedPointsTotal || 0}) · Klik "Mulai Baru" jika ingin ganti ke Tryout/modul lain.`;
             document.getElementById('resume-modal').classList.add('active');
         }
     } catch (e) { }
@@ -320,8 +321,12 @@ async function restoreQuizSession() {
                 window.quizData = loadedQs;
             }
         }
-        if (window.QuizManager && typeof QuizManager.setActiveModule === 'function') {
-            QuizManager.setActiveModule(modId);
+        if (window.QuizManager) {
+            if (typeof QuizManager.setActiveModuleId === 'function') {
+                QuizManager.setActiveModuleId(modId, false);
+            } else if (typeof QuizManager.setActiveModule === 'function') {
+                QuizManager.setActiveModule(modId);
+            }
         }
         if (window.QuizManager && typeof QuizManager.getActiveModule === 'function') {
             currentActiveModule = QuizManager.getActiveModule();

@@ -646,6 +646,13 @@ async function _flushPendingRecordsInner(queue, options) {
         if (!item || !item.record) continue;
         const r = compactRecordForStorage(item.record);
         const sig = getOutboxRecordSignature(r);
+        const inFlightSet = (typeof window !== 'undefined' && window.__inFlightCloudSyncKeys instanceof Set)
+            ? window.__inFlightCloudSyncKeys
+            : null;
+        // Skip items whose saveRecord() upload (with keepalive) is actively in flight to prevent duplicate Supabase inserts
+        if (inFlightSet && ((r.submissionProofId && inFlightSet.has(r.submissionProofId)) || inFlightSet.has(sig))) {
+            continue;
+        }
         let syncedFb = !!item.syncedFb;
         let syncedSb = !!item.syncedSb;
 
