@@ -8185,11 +8185,20 @@ html, body {
 }
 
 @media (max-width: 768px) {
-    .app-container,
-    .screen,
-    .home-screen,
-    .glass-card {
+    .app-container {
         padding-bottom: 120px !important; /* Safe area so floating chatbot never obscures buttons */
+    }
+}
+
+@media (max-width: 480px) {
+    .result-stats {
+        gap: 8px;
+    }
+    .result-stat {
+        padding: 12px 6px;
+    }
+    .result-stat .val {
+        font-size: 1.35rem;
     }
 }
 
@@ -9612,3 +9621,336 @@ body.dark-theme .modal-cheat-desc {
 
 [data-theme="light"] #screen-games [style*="color: #c084fc" i] { color: #7e22ce !important; }
 [data-theme="light"] #screen-games [style*="color: #38bdf8" i] { color: #0369a1 !important; }
+
+/* 📚 STUDENT STEP 3: NOTICE MODUL BELUM DIKERJAKAN & BELUM REMEDIAL */
+.home-student-module-notice {
+    margin: 8px 0 10px 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1.5px solid rgba(99, 102, 241, 0.35);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.module-notice-group {
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    line-height: 1.45;
+}
+.module-notice-group.notice-unsubmitted {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1.5px solid rgba(239, 68, 68, 0.55);
+    color: #fecaca;
+}
+.module-notice-group.notice-remedial {
+    background: rgba(245, 158, 11, 0.15);
+    border: 1.5px solid rgba(245, 158, 11, 0.6);
+    color: #fef08a;
+}
+.module-notice-group.notice-complete {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1.5px solid rgba(16, 185, 129, 0.45);
+    color: #a7f3d0;
+}
+.module-notice-heading {
+    font-weight: 800;
+    font-size: 0.86rem;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.module-notice-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.module-notice-chip {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.12);
+    color: inherit;
+    font-family: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 6px 10px;
+    min-height: 36px;
+    border-radius: 8px;
+    cursor: pointer;
+    text-align: left;
+    transition: transform 0.12s ease, opacity 0.12s ease;
+}
+.module-notice-chip:hover {
+    transform: translateY(-1px);
+    opacity: 0.92;
+}
+.module-notice-chip.is-active {
+    outline: 2px solid #38bdf8;
+    outline-offset: 1px;
+}
+[data-theme="light"] .home-student-module-notice,
+body.light-theme .home-student-module-notice {
+    background: #f8fafc;
+    border-color: #cbd5e1;
+}
+[data-theme="light"] .module-notice-group.notice-unsubmitted,
+body.light-theme .module-notice-group.notice-unsubmitted {
+    background: #fef2f2;
+    border-color: #ef4444;
+    color: #991b1b;
+}
+[data-theme="light"] .module-notice-group.notice-remedial,
+body.light-theme .module-notice-group.notice-remedial {
+    background: #fffbeb;
+    border-color: #d97706;
+    color: #92400e;
+}
+[data-theme="light"] .module-notice-group.notice-complete,
+body.light-theme .module-notice-group.notice-complete {
+    background: #ecfdf5;
+    border-color: #10b981;
+    color: #065f46;
+}
+[data-theme="light"] .module-notice-chip,
+body.light-theme .module-notice-chip {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.2);
+}
+[data-theme="light"] .module-notice-chip.is-active,
+body.light-theme .module-notice-chip.is-active {
+    outline-color: #2563eb;
+}
+
+/* 🎯 TRYOUT 6-MATERI SUMMARY CARD & LOCKED REVIEW (WCAG AA DARK + LIGHT) */
+.tryout-summary-shell {
+    background: rgba(15, 23, 42, 0.82);
+    border: 1.5px solid rgba(99, 102, 241, 0.38);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.28);
+}
+.tryout-summary-header {
+    background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(168, 85, 247, 0.16));
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(99, 102, 241, 0.3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.tryout-summary-title {
+    font-weight: 800;
+    font-size: 0.95rem;
+    color: #c7d2fe;
+}
+.tryout-summary-sub {
+    font-size: 0.72rem;
+    color: #cbd5e1;
+}
+.tryout-kkm-chip {
+    font-size: 0.75rem;
+    background: rgba(0, 0, 0, 0.35);
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+}
+.tryout-topic-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.tryout-topic-name {
+    font-weight: 800;
+    font-size: 0.85rem;
+    color: #f1f5f9;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.tryout-topic-meta {
+    font-size: 0.72rem;
+    color: #cbd5e1;
+    margin-top: 2px;
+}
+.tryout-topic-score {
+    font-family: var(--font-mono);
+    font-size: 1.15rem;
+    font-weight: 800;
+    min-width: 48px;
+    text-align: right;
+}
+.tryout-topic-badge {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 8px;
+    white-space: nowrap;
+}
+.tryout-topic-row.tier-pass .tryout-topic-score,
+.tryout-topic-row.tier-pass .tryout-topic-badge {
+    color: #34d399;
+}
+.tryout-topic-row.tier-pass .tryout-topic-badge {
+    background: rgba(16, 185, 129, 0.16);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+}
+.tryout-topic-row.tier-mid .tryout-topic-score,
+.tryout-topic-row.tier-mid .tryout-topic-badge {
+    color: #38bdf8;
+}
+.tryout-topic-row.tier-mid .tryout-topic-badge {
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.4);
+}
+.tryout-topic-row.tier-low .tryout-topic-score,
+.tryout-topic-row.tier-low .tryout-topic-badge {
+    color: #fb7185;
+}
+.tryout-topic-row.tier-low .tryout-topic-badge {
+    background: rgba(244, 63, 94, 0.16);
+    border: 1px solid rgba(244, 63, 94, 0.4);
+}
+.tryout-summary-footer {
+    background: rgba(15, 23, 42, 0.94);
+    padding: 12px 16px;
+    border-top: 1.5px solid rgba(99, 102, 241, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.tryout-total-label {
+    font-size: 0.82rem;
+    color: #e2e8f0;
+    font-weight: 700;
+}
+.tryout-total-value {
+    color: #38bdf8;
+}
+.tryout-avg-label {
+    font-size: 0.85rem;
+    color: #f1f5f9;
+    font-weight: 800;
+}
+.tryout-avg-value {
+    font-family: var(--font-mono);
+    font-size: 1.25rem;
+    font-weight: 900;
+}
+.tryout-avg-value.is-pass { color: #34d399; }
+.tryout-avg-value.is-fail { color: #fb7185; }
+.exam-lock-review-pill {
+    margin-top: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    padding: 5px 14px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 20px;
+    color: #e2e8f0;
+}
+
+[data-theme="light"] .tryout-summary-shell,
+body.light-theme .tryout-summary-shell {
+    background: #ffffff;
+    border-color: #c7d2fe;
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.08);
+}
+[data-theme="light"] .tryout-summary-header,
+body.light-theme .tryout-summary-header {
+    background: linear-gradient(135deg, #eef2ff, #f5f3ff);
+    border-bottom-color: #c7d2fe;
+}
+[data-theme="light"] .tryout-summary-title,
+body.light-theme .tryout-summary-title {
+    color: #312e81;
+}
+[data-theme="light"] .tryout-summary-sub,
+body.light-theme .tryout-summary-sub {
+    color: #475569;
+}
+[data-theme="light"] .tryout-kkm-chip,
+body.light-theme .tryout-kkm-chip {
+    background: #e0e7ff;
+    border-color: #a5b4fc;
+    color: #312e81;
+}
+[data-theme="light"] .tryout-topic-row,
+body.light-theme .tryout-topic-row {
+    border-bottom-color: #e2e8f0;
+}
+[data-theme="light"] .tryout-topic-name,
+body.light-theme .tryout-topic-name {
+    color: #0f172a;
+}
+[data-theme="light"] .tryout-topic-meta,
+body.light-theme .tryout-topic-meta {
+    color: #475569;
+}
+[data-theme="light"] .tryout-topic-row.tier-pass .tryout-topic-score,
+body.light-theme .tryout-topic-row.tier-pass .tryout-topic-score,
+[data-theme="light"] .tryout-topic-row.tier-pass .tryout-topic-badge,
+body.light-theme .tryout-topic-row.tier-pass .tryout-topic-badge {
+    color: #065f46;
+}
+[data-theme="light"] .tryout-topic-row.tier-pass .tryout-topic-badge,
+body.light-theme .tryout-topic-row.tier-pass .tryout-topic-badge {
+    background: #d1fae5;
+    border-color: #6ee7b7;
+}
+[data-theme="light"] .tryout-topic-row.tier-mid .tryout-topic-score,
+body.light-theme .tryout-topic-row.tier-mid .tryout-topic-score,
+[data-theme="light"] .tryout-topic-row.tier-mid .tryout-topic-badge,
+body.light-theme .tryout-topic-row.tier-mid .tryout-topic-badge {
+    color: #075985;
+}
+[data-theme="light"] .tryout-topic-row.tier-mid .tryout-topic-badge,
+body.light-theme .tryout-topic-row.tier-mid .tryout-topic-badge {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+}
+[data-theme="light"] .tryout-topic-row.tier-low .tryout-topic-score,
+body.light-theme .tryout-topic-row.tier-low .tryout-topic-score,
+[data-theme="light"] .tryout-topic-row.tier-low .tryout-topic-badge,
+body.light-theme .tryout-topic-row.tier-low .tryout-topic-badge {
+    color: #9f1239;
+}
+[data-theme="light"] .tryout-topic-row.tier-low .tryout-topic-badge,
+body.light-theme .tryout-topic-row.tier-low .tryout-topic-badge {
+    background: #ffe4e6;
+    border-color: #fda4af;
+}
+[data-theme="light"] .tryout-summary-footer,
+body.light-theme .tryout-summary-footer {
+    background: #f1f5f9;
+    border-top-color: #c7d2fe;
+}
+[data-theme="light"] .tryout-total-label,
+body.light-theme .tryout-total-label,
+[data-theme="light"] .tryout-avg-label,
+body.light-theme .tryout-avg-label {
+    color: #0f172a;
+}
+[data-theme="light"] .tryout-total-value,
+body.light-theme .tryout-total-value {
+    color: #0369a1;
+}
+[data-theme="light"] .tryout-avg-value.is-pass,
+body.light-theme .tryout-avg-value.is-pass { color: #047857; }
+[data-theme="light"] .tryout-avg-value.is-fail,
+body.light-theme .tryout-avg-value.is-fail { color: #be123c; }
+[data-theme="light"] .exam-lock-review-pill,
+body.light-theme .exam-lock-review-pill {
+    background: #e2e8f0;
+    color: #1e293b;
+}

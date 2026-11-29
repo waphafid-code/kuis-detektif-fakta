@@ -1834,6 +1834,8 @@ function onHomeClassChanged(suppressRemedialReset = false) {
     if (!students || students.length === 0) {
         nameSelect.disabled = true;
         nameSelect.innerHTML = '<option value="" disabled selected>— Tidak ada data siswa untuk kelas ini —</option>';
+        if (typeof updateHomeStudentDisplay === 'function') updateHomeStudentDisplay();
+        if (typeof handleHomeModuleChange === 'function') handleHomeModuleChange();
         return;
     }
 
@@ -1852,6 +1854,9 @@ function onHomeClassChanged(suppressRemedialReset = false) {
         nameSelect.appendChild(opt);
     });
 
+    if (typeof updateHomeStudentDisplay === 'function') {
+        updateHomeStudentDisplay();
+    }
     if (typeof handleHomeModuleChange === 'function') {
         handleHomeModuleChange();
     }
@@ -1864,23 +1869,42 @@ function updateHomeStudentDisplay() {
     const disp = document.getElementById('home-student-name-display');
     const cls = document.getElementById('input-class');
     const sub = document.getElementById('home-student-sub-display');
-    if (sel && disp && sel.value) {
-        disp.textContent = sel.value;
+    const hasName = !!(sel && sel.value && sel.value.trim());
+    const clsVal = (cls && cls.value) ? cls.value : '';
+
+    if (typeof currentStudent === 'object' && currentStudent) {
+        currentStudent.name = hasName ? sel.value.trim() : '';
+        currentStudent.kelas = clsVal;
     }
-    if (sub && cls && cls.value) {
-        sub.innerHTML = `<span>⭐ Kelas: <strong>${cls.value}</strong></span> • <span>👑 SMAN 4 Padang</span>`;
+
+    if (disp) {
+        disp.textContent = hasName ? sel.value.trim() : 'Siap mengevaluasi kemampuan belajarmu hari ini?';
+    }
+    if (sub) {
+        const safeClsVal = (typeof escapeHtml === 'function') ? escapeHtml(clsVal) : clsVal;
+        sub.innerHTML = clsVal
+            ? `<span>⭐ Kelas: <strong>${safeClsVal}</strong></span> • <span>👑 SMAN 4 Padang</span>`
+            : '👥 6 Kelas: X E.1 – X E.6 • SMAN 4 Padang';
     }
 
     // Modern Header Profile Pill Synchronization
     const profName = document.getElementById('header-profile-name');
     const profRole = document.getElementById('header-profile-role');
     const profAvatar = document.getElementById('header-avatar-text');
-    if (profName && sel && sel.value) profName.textContent = sel.value;
-    if (profRole && cls && cls.value) profRole.textContent = `Kelas ${cls.value}`;
-    if (profAvatar && sel && sel.value) {
-        const parts = sel.value.trim().split(/\s+/);
-        const initials = parts.length > 1 ? (parts[0][0] + parts[1][0]) : parts[0].substring(0, 2);
-        profAvatar.textContent = initials.toUpperCase();
+    if (profName) profName.textContent = hasName ? sel.value.trim() : 'Akun Siswa';
+    if (profRole) profRole.textContent = clsVal ? `Kelas ${clsVal}` : 'SMAN 4 Padang';
+    if (profAvatar) {
+        if (hasName) {
+            const parts = sel.value.trim().split(/\s+/);
+            const initials = parts.length > 1 ? (parts[0][0] + parts[1][0]) : parts[0].substring(0, 2);
+            profAvatar.textContent = initials.toUpperCase();
+        } else {
+            profAvatar.textContent = '🎓';
+        }
+    }
+
+    if (typeof refreshHomeStudentModuleGuide === 'function') {
+        refreshHomeStudentModuleGuide();
     }
 }
 window.updateHomeStudentDisplay = updateHomeStudentDisplay;
@@ -4312,25 +4336,23 @@ async function finishQuiz() {
                 topicCount++;
 
                 const isPass = item.score >= 80;
-                const badgeColor = isPass ? '#34d399' : (item.score >= 60 ? '#38bdf8' : '#fb7185');
-                const badgeBg = isPass ? 'rgba(16,185,129,0.15)' : (item.score >= 60 ? 'rgba(56,189,248,0.15)' : 'rgba(244,63,94,0.15)');
-                const badgeBorder = isPass ? 'rgba(16,185,129,0.35)' : (item.score >= 60 ? 'rgba(56,189,248,0.35)' : 'rgba(244,63,94,0.35)');
+                const tierCls = isPass ? 'tier-pass' : (item.score >= 60 ? 'tier-mid' : 'tier-low');
                 const statusText = isPass ? 'LULUS (≥80)' : 'PERLU BELAJAR (<80)';
 
                 rowsHtml += `
-                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.06); gap: 10px; flex-wrap: wrap;">
+                    <div class="tryout-topic-row ${tierCls}">
                         <div style="flex: 1; min-width: 190px;">
-                            <div style="font-weight: 800; font-size: 0.85rem; color: #e2e8f0; display: flex; align-items: center; gap: 6px;">
+                            <div class="tryout-topic-name">
                                 <span>${item.icon || '📌'} ${code}:</span>
                                 <span>${escapeHtml(item.title)}</span>
                             </div>
-                            <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">
-                                Jumlah Benar: <strong style="color: #cbd5e1;">${item.correct} dari ${item.total} Soal</strong>
+                            <div class="tryout-topic-meta">
+                                Jumlah Benar: <strong>${item.correct} dari ${item.total} Soal</strong>
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px;">
-                            <span style="font-family: var(--font-mono); font-size: 1.15rem; font-weight: 800; color: ${badgeColor}; min-width: 48px; text-align: right;">${item.score}</span>
-                            <span style="font-size: 0.72rem; font-weight: 800; padding: 4px 10px; border-radius: 8px; background: ${badgeBg}; border: 1px solid ${badgeBorder}; color: ${badgeColor}; white-space: nowrap;">${statusText}</span>
+                            <span class="tryout-topic-score">${item.score}</span>
+                            <span class="tryout-topic-badge">${statusText}</span>
                         </div>
                     </div>
                 `;
@@ -4340,29 +4362,29 @@ async function finishQuiz() {
             const isAvgPass = avgScoreAll >= 80;
 
             topicSummaryCard.innerHTML = `
-                <div style="background: rgba(15, 23, 42, 0.75); border: 1.5px solid rgba(99, 102, 241, 0.35); border-radius: 14px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
-                    <div style="background: linear-gradient(135deg, rgba(99,102,241,0.2), rgba(168,85,247,0.15)); padding: 12px 16px; border-bottom: 1px solid rgba(99,102,241,0.3); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                <div class="tryout-summary-shell">
+                    <div class="tryout-summary-header">
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <span style="font-size: 1.4rem;">🎯</span>
                             <div>
-                                <div style="font-weight: 800; font-size: 0.95rem; color: #a5b4fc;">Rekapitulasi Penguasaan per Materi (Tryout 60 Soal)</div>
-                                <div style="font-size: 0.72rem; color: var(--text-muted);">Akumulasi otomatis per 10 butir soal tiap kompetensi materi</div>
+                                <div class="tryout-summary-title">Rekapitulasi Penguasaan per Materi (Tryout 60 Soal)</div>
+                                <div class="tryout-summary-sub">Akumulasi otomatis per 10 butir soal tiap kompetensi materi</div>
                             </div>
                         </div>
-                        <div style="font-size: 0.75rem; background: rgba(0,0,0,0.35); padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); color: #cbd5e1;">
+                        <div class="tryout-kkm-chip">
                             Standar KKM: <strong>80</strong>
                         </div>
                     </div>
                     <div style="display: flex; flex-direction: column;">
                         ${rowsHtml}
                     </div>
-                    <div style="background: rgba(15, 23, 42, 0.92); padding: 12px 16px; border-top: 1.5px solid rgba(99, 102, 241, 0.4); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-                        <div style="font-size: 0.82rem; color: #cbd5e1; font-weight: 700;">
-                            📊 Total Ketepatan Jawaban: <span style="color: #38bdf8;">${totalCorrectAll} dari ${totalQAll} Soal</span>
+                    <div class="tryout-summary-footer">
+                        <div class="tryout-total-label">
+                            📊 Total Ketepatan Jawaban: <span class="tryout-total-value">${totalCorrectAll} dari ${totalQAll} Soal</span>
                         </div>
                         <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="font-size: 0.85rem; color: #e2e8f0; font-weight: 800;">Rata-rata 6 Materi:</span>
-                            <span style="font-family: var(--font-mono); font-size: 1.25rem; font-weight: 900; color: ${isAvgPass ? '#34d399' : '#fb7185'};">${avgScoreAll} / 100</span>
+                            <span class="tryout-avg-label">Rata-rata 6 Materi:</span>
+                            <span class="tryout-avg-value ${isAvgPass ? 'is-pass' : 'is-fail'}">${avgScoreAll} / 100</span>
                         </div>
                     </div>
                 </div>
@@ -4505,7 +4527,7 @@ function buildReview() {
             <p style="font-size: 0.88rem; color: var(--text-secondary); line-height: 1.5; margin: 0 auto; max-width: 520px;">
                 Untuk menjaga integritas dan kerahasiaan ujian bersama Kelas X SMAN 4 Padang, kunci jawaban tepat dan bedah soal rinci disembunyikan selama sesi ujian. Anda tetap dapat meninjau soal mana yang benar atau salah di bawah ini.
             </p>
-            <div style="margin-top: 12px; display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; padding: 5px 14px; background: rgba(255,255,255,0.06); border-radius: 20px; color: #cbd5e1;">
+            <div class="exam-lock-review-pill">
                 👨‍🏫 Guru Pengampu: <strong>Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.</strong>
             </div>
         `;
@@ -4539,11 +4561,11 @@ function buildReview() {
         const expReview = getExplanationFromVault(data, origIdx);
 
         const correctAnsHtml = isAnswersLocked
-            ? `<span style="color: #94a3b8; font-style: italic; font-weight: 600;">🔒 [Dirahasiakan selama sesi ujian berlangsung]</span>`
+            ? `<span style="color: var(--text-secondary); font-style: italic; font-weight: 600;">🔒 [Dirahasiakan selama sesi ujian berlangsung]</span>`
             : `<span style="color: var(--success); font-weight: 700;">${typeof escapeHtml === 'function' ? escapeHtml(correctAns) : correctAns}</span>`;
 
         const expReviewHtml = isAnswersLocked
-            ? `<div style="font-size: 0.83rem; color: #94a3b8; font-style: italic; line-height: 1.45; background: rgba(255,255,255,0.02); padding: 10px 14px; border-radius: 10px; border-left: 3.5px solid ${isRight ? 'var(--success)' : 'var(--danger)'};">
+            ? `<div style="font-size: 0.83rem; color: var(--text-secondary); font-style: italic; line-height: 1.45; background: rgba(148,163,184,0.08); padding: 10px 14px; border-radius: 10px; border-left: 3.5px solid ${isRight ? 'var(--success)' : 'var(--danger)'};">
                 🔒 Pembahasan analisis pedagogis akan dibuka resmi setelah sesi kuis selesai.
                </div>`
             : `<div class="review-explanation" style="font-size: 0.85rem; color: var(--text-secondary); line-height: 1.45; background: rgba(255,255,255,0.03); padding: 12px 16px; border-radius: 12px; border-left: 3.5px solid ${isRight ? 'var(--success)' : 'var(--danger)'};">

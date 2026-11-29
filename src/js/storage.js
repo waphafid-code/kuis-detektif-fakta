@@ -1073,8 +1073,19 @@ async function _flushPendingRecordsInner(queue, options) {
         if (typeof stopTeacherApprovalPolling === 'function') stopTeacherApprovalPolling();
         const nameInp = document.getElementById('input-name');
         const classInp = document.getElementById('input-class');
-        if (nameInp) nameInp.value = '';
+        if (nameInp) {
+            nameInp.value = '';
+            nameInp.disabled = true;
+            nameInp.innerHTML = '<option value="" disabled selected>— Silakan Pilih Kelas Terlebih Dahulu —</option>';
+        }
         if (classInp) classInp.selectedIndex = 0;
+        if (typeof currentStudent === 'object' && currentStudent) {
+            currentStudent.name = '';
+            currentStudent.kelas = '';
+        }
+        if (typeof updateHomeStudentDisplay === 'function') updateHomeStudentDisplay();
+        if (typeof invalidateStudentCloudGuideCache === 'function') invalidateStudentCloudGuideCache();
+        if (typeof refreshHomeStudentModuleGuide === 'function') refreshHomeStudentModuleGuide({ skipCloud: true });
         isRemedialSession = false;
         window.isRemedialSession = false;
         remedialSourceRecord = null;

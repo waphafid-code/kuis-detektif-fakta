@@ -41,6 +41,209 @@ function setActiveExamModuleSetting(mode, broadcast = true) {
 }
 window.setActiveExamModuleSetting = setActiveExamModuleSetting;
 
+let _initModulesCatalogSeq = 0;
+let _homeModuleChangeSeq = 0;
+let _homeCatalogModules = [];
+const _studentCloudRecordsCache = new Map();
+const _studentCloudFetching = new Set();
+
+function _studentGuideCacheKey(name, cls) {
+    return `${String(cls || '').replace(/\s+/g, '').toUpperCase()}|${String(name || '').trim().toUpperCase()}`;
+}
+
+function _isDemoGuideStudent(name, cls) {
+    const clsUp = String(cls || '').trim().toUpperCase();
+    const nmUp = String(name || '').trim().toUpperCase();
+    return clsUp === 'KELAS DEMO' || nmUp.includes('DEMO') || nmUp.includes('GURU PENGUJI');
+}
+
+function invalidateStudentCloudGuideCache(name = '', cls = '') {
+    if (name && cls) {
+        _studentCloudRecordsCache.delete(_studentGuideCacheKey(name, cls));
+    } else {
+        _studentCloudRecordsCache.clear();
+    }
+}
+window.invalidateStudentCloudGuideCache = invalidateStudentCloudGuideCache;
+
+function _buildModuleBaseLabel(m) {
+    return `${m.icon || '📚'} ${m.title} (${m.questionCount || 0} Soal)`;
+}
+
+function _computeStudentModuleStatuses(name, cls, modulesList, extraRecords = []) {
+    const local = (typeof loadRecords === 'function') ? (loadRecords() || []) : [];
+    const rawMerged = (typeof mergeRecordsList === 'function' && Array.isArray(extraRecords) && extraRecords.length > 0)
+        ? mergeRecordsList(local, extraRecords)
+        : local;
+    const merged = (typeof filterDeletedRecords === 'function') ? filterDeletedRecords(rawMerged) : rawMerged;
+
+    const isDemo = _isDemoGuideStudent(name, cls);
+    const policy = (typeof loadSubmissionPolicy === 'function')
+        ? loadSubmissionPolicy()
+        : (localStorage.getItem('quizmaster_submission_policy') || 'single_only');
+    const isRemOpen = (typeof loadRemedialSetting === 'function')
+        ? loadRemedialSetting()
+        : (localStorage.getItem('quizmaster_remedial_enabled') === 'enabled');
+
+    const studentRecs = merged.filter(r => {
+        if (!r) return false;
+        const nOk = (typeof isNameEquivalent === 'function')
+            ? isNameEquivalent(r.name, name)
+            : String(r.name || '').trim().toLowerCase() === String(name || '').trim().toLowerCase();
+        const cOk = (typeof isClassEquivalent === 'function')
+            ? isClassEquivalent(r.class, cls)
+            : String(r.class || '').replace(/\s+/g, '').toUpperCase() === String(cls || '').replace(/\s+/g, '').toUpperCase();
+        return nOk && cOk;
+    });
+
+    return (modulesList || []).map(m => {
+        const kkm = m.kkm || 80;
+        const modRecs = studentRecs.filter(r => {
+            const rMod = (typeof normalizeModuleId === 'function')
+                ? normalizeModuleId(r.moduleId, r.id, r.date)
+                : (r.moduleId || 'modul_detektif_fakta');
+            return rMod === m.id;
+        });
+        const validRecs = modRecs.filter(r => !r.isCheated || Number(r.score) > 0);
+        if (validRecs.length === 0) {
+            return { module: m, status: 'unsubmitted', bestScore: null, kkm, tag: '❌ [BELUM DIKERJAKAN]' };
+        }
+        const evalRes = (typeof evaluateRemedialEligibility === 'function')
+            ? evaluateRemedialEligibility({ attempts: modRecs, policy, isRemedialConfigEnabled: isRemOpen, isDemo, kkm })
+            : { status: Math.max(...validRecs.map(r => Number(r.score) || 0)) >= kkm ? 'already_passed' : 'eligible', bestScore: Math.max(...validRecs.map(r => Number(r.score) || 0)), hasUsedRemedial: false };
+
+        if (evalRes.status === 'eligible' || (policy === 'allow_multiple' && evalRes.bestScore < kkm && !evalRes.hasUsedRemedial)) {
+            return { module: m, status: 'needs_remedial', bestScore: evalRes.bestScore, kkm, tag: `🔁 [BELUM REMEDIAL • ${evalRes.bestScore}]` };
+        }
+        if (evalRes.hasUsedRemedial) {
+            return evalRes.bestScore >= kkm
+                ? { module: m, status: 'passed', bestScore: evalRes.bestScore, kkm, tag: `✅ [SUDAH LULUS REMEDIAL • ${evalRes.bestScore}]` }
+                : { module: m, status: 'exhausted', bestScore: evalRes.bestScore, kkm, tag: `📋 [SUDAH REMEDIAL • ${evalRes.bestScore}]` };
+        }
+        if (evalRes.bestScore >= kkm) {
+            return { module: m, status: 'passed', bestScore: evalRes.bestScore, kkm, tag: `✅ [SUDAH LULUS • ${evalRes.bestScore}]` };
+        }
+        return { module: m, status: 'done_locked', bestScore: evalRes.bestScore, kkm, tag: `📋 [SUDAH DIKERJAKAN • ${evalRes.bestScore}]` };
+    });
+}
+
+function selectModuleFromGuide(moduleId) {
+    const homeSelect = document.getElementById('input-module');
+    if (!homeSelect || !moduleId) return;
+    homeSelect.value = moduleId;
+    handleHomeModuleChange(true);
+    refreshHomeStudentModuleGuide({ skipCloud: true });
+    if (typeof sfxClick === 'function') sfxClick();
+}
+window.selectModuleFromGuide = selectModuleFromGuide;
+
+function _syncHomeModuleOptionLabels(homeSelect, statuses, clearOnly = false) {
+    if (!homeSelect || document.activeElement === homeSelect) return;
+    if (clearOnly) {
+        Array.from(homeSelect.options || []).forEach(opt => {
+            const base = (opt.dataset && opt.dataset.baseLabel) || null;
+            if (base && opt.textContent !== base) opt.textContent = base;
+        });
+        return;
+    }
+    statuses.forEach(({ module: m, tag }) => {
+        const opt = Array.from(homeSelect.options || []).find(o => o.value === m.id);
+        if (!opt) return;
+        const base = (opt.dataset && opt.dataset.baseLabel) || _buildModuleBaseLabel(m);
+        if (opt.dataset && !opt.dataset.baseLabel) opt.dataset.baseLabel = base;
+        const nextLabel = `${tag} ${base}`;
+        if (opt.textContent !== nextLabel) opt.textContent = nextLabel;
+    });
+}
+
+function _renderHomeModuleNoticeHtml(statuses, activeModId) {
+    const esc = (typeof escapeHtml === 'function') ? escapeHtml : (v => String(v || ''));
+    const unsubmitted = statuses.filter(s => s.status === 'unsubmitted');
+    const needsRemedial = statuses.filter(s => s.status === 'needs_remedial');
+    let html = '';
+
+    if (unsubmitted.length > 0) {
+        const chips = unsubmitted.map(({ module: m }) =>
+            `<button type="button" class="module-notice-chip${m.id === activeModId ? ' is-active' : ''}" onclick="selectModuleFromGuide('${esc(m.id)}')">${esc(m.icon || '📚')} ${esc(m.title)}</button>`
+        ).join('');
+        html += `<div class="module-notice-group notice-unsubmitted"><div class="module-notice-heading">⛔ ANDA BELUM MENGERJAKAN INI (${unsubmitted.length} Paket):</div><div class="module-notice-chips">${chips}</div></div>`;
+    }
+
+    if (needsRemedial.length > 0) {
+        const kkmLabel = needsRemedial[0].kkm || 80;
+        const chips = needsRemedial.map(({ module: m, bestScore }) =>
+            `<button type="button" class="module-notice-chip${m.id === activeModId ? ' is-active' : ''}" onclick="selectModuleFromGuide('${esc(m.id)}')">🔁 ${esc(m.title)} (Nilai: ${bestScore}/100)</button>`
+        ).join('');
+        html += `<div class="module-notice-group notice-remedial"><div class="module-notice-heading">🔁 ANDA BELUM REMEDIAL INI (${needsRemedial.length} Paket &lt; ${kkmLabel}):</div><div class="module-notice-chips">${chips}</div></div>`;
+    }
+
+    if (!html) {
+        html = `<div class="module-notice-group notice-complete"><div class="module-notice-heading">✅ Semua paket evaluasi aktif sudah Anda kerjakan &amp; tidak ada tanggungan remedial.</div></div>`;
+    }
+    return html;
+}
+
+function _fetchHomeStudentCloudRecords(name, cls, cacheKey) {
+    if (_isDemoGuideStudent(name, cls) || _studentCloudRecordsCache.has(cacheKey) || _studentCloudFetching.has(cacheKey)) return;
+    if (typeof checkCloudStudentSubmission !== 'function') return;
+    _studentCloudFetching.add(cacheKey);
+    checkCloudStudentSubmission(name, cls, '*')
+        .then(cloudRecs => {
+            _studentCloudFetching.delete(cacheKey);
+            _studentCloudRecordsCache.set(cacheKey, Array.isArray(cloudRecs) ? cloudRecs : []);
+            const curCls = (document.getElementById('input-class') && document.getElementById('input-class').value || '').trim();
+            const curNm = (document.getElementById('input-name') && document.getElementById('input-name').value || '').trim();
+            if (_studentGuideCacheKey(curNm, curCls) === cacheKey) {
+                refreshHomeStudentModuleGuide({ skipCloud: true });
+            }
+        })
+        .catch(() => { _studentCloudFetching.delete(cacheKey); });
+}
+
+function refreshHomeStudentModuleGuide(options = {}) {
+    const noticeBox = document.getElementById('home-student-module-notice');
+    const homeSelect = document.getElementById('input-module');
+    const clsSel = document.getElementById('input-class');
+    const nameSel = document.getElementById('input-name');
+    const cls = clsSel ? clsSel.value.trim() : '';
+    const name = nameSel ? nameSel.value.trim() : '';
+
+    const mods = (_homeCatalogModules && _homeCatalogModules.length > 0)
+        ? _homeCatalogModules
+        : (homeSelect ? Array.from(homeSelect.options || []).map(o => ({
+            id: o.value,
+            title: (o.dataset && o.dataset.baseTitle) || o.textContent.replace(/^[^a-zA-Z0-9]*\[[^\]]+\]\s*/, ''),
+            icon: '',
+            questionCount: 20
+        })) : []);
+
+    if (!cls || !name) {
+        if (noticeBox) {
+            noticeBox.style.display = 'none';
+            noticeBox.innerHTML = '';
+        }
+        _syncHomeModuleOptionLabels(homeSelect, [], true);
+        return;
+    }
+
+    const cacheKey = _studentGuideCacheKey(name, cls);
+    const cachedCloud = _studentCloudRecordsCache.get(cacheKey) || [];
+    const statuses = _computeStudentModuleStatuses(name, cls, mods, cachedCloud);
+
+    _syncHomeModuleOptionLabels(homeSelect, statuses, false);
+
+    if (noticeBox) {
+        const activeModId = homeSelect ? homeSelect.value : '';
+        noticeBox.innerHTML = _renderHomeModuleNoticeHtml(statuses, activeModId);
+        noticeBox.style.display = 'flex';
+    }
+
+    if (!options.skipCloud) {
+        _fetchHomeStudentCloudRecords(name, cls, cacheKey);
+    }
+}
+window.refreshHomeStudentModuleGuide = refreshHomeStudentModuleGuide;
+
 async function initModulesCatalog() {
     if (!window.QuizManager) return;
     // 🛡️ QUIZ SESSION IMMUNITY: Jangan sentuh katalog atau modul aktif saat siswa sedang berada di tengah ujian
@@ -48,7 +251,9 @@ async function initModulesCatalog() {
     const quizEl = (typeof document !== 'undefined') ? document.getElementById('screen-quiz') : null;
     if (quizEl && quizEl.classList && quizEl.classList.contains('active')) return;
 
+    const seq = ++_initModulesCatalogSeq;
     const modules = await QuizManager.getAllModules();
+    if (seq !== _initModulesCatalogSeq) return;
     const homeSelect = document.getElementById('input-module');
     const filterSelect = document.getElementById('filter-module');
 
@@ -82,6 +287,7 @@ async function initModulesCatalog() {
     }
 
     const listToRender = (visibleModules && visibleModules.length > 0) ? visibleModules : mergedModules;
+    _homeCatalogModules = listToRender;
 
     let activeId;
     if (activeExamMode && activeExamMode !== 'all' && activeExamMode !== 'custom') {
@@ -114,7 +320,12 @@ async function initModulesCatalog() {
             listToRender.forEach(m => {
                 const opt = document.createElement('option');
                 opt.value = m.id;
-                opt.textContent = `${m.icon || '📚'} ${m.title} (${m.questionCount || 0} Soal)`;
+                const baseLabel = _buildModuleBaseLabel(m);
+                opt.textContent = baseLabel;
+                if (opt.dataset) {
+                    opt.dataset.baseLabel = baseLabel;
+                    opt.dataset.baseTitle = m.title || m.id;
+                }
                 if (m.id === activeId || listToRender.length === 1) opt.selected = true;
                 homeSelect.appendChild(opt);
             });
@@ -130,6 +341,7 @@ async function initModulesCatalog() {
         }
 
         handleHomeModuleChange(false);
+        refreshHomeStudentModuleGuide();
     }
 
     if (filterSelect) {
@@ -163,6 +375,7 @@ async function handleHomeModuleChange(isUserAction = false) {
     if (!sel || !window.QuizManager) return;
     const moduleId = sel.value;
     if (!moduleId) return;
+    const seq = ++_homeModuleChangeSeq;
     if (isUserAction) {
         try {
             sessionStorage.setItem('user_chosen_module_id', moduleId);
@@ -180,6 +393,7 @@ async function handleHomeModuleChange(isUserAction = false) {
 
     if (!current) {
         const modules = await QuizManager.getAllModules();
+        if (seq !== _homeModuleChangeSeq) return;
         current = modules.find(m => m.id === moduleId) || QuizManager.DEFAULT_MODULE;
     }
     currentActiveModule = current;
@@ -195,22 +409,20 @@ async function handleHomeModuleChange(isUserAction = false) {
     }
 
     if (badgeEl) {
-        if (moduleId === 'modul_jaringan_keamanan') {
-            if (accessStatus && !accessStatus.allowed) {
-                badgeEl.textContent = `🔒 Terjadwal (Jam Pak Hafidh) · ${current.questionCount || 0} Soal`;
-                badgeEl.style.background = 'rgba(234, 179, 8, 0.15)';
-                badgeEl.style.color = '#facc15';
-                badgeEl.style.borderColor = 'rgba(234, 179, 8, 0.4)';
-                if (descEl) {
-                    descEl.innerHTML = `${current.description || ''} <span style="display:block; margin-top:6px; color:#facc15; font-size:0.83rem; font-weight:600;">🕒 Kuis dibuka otomatis saat jam pelajaran resmi atau rentang waktu yang diatur Guru Bpk. Muhammad Hafidh Putra Roshadi, S.Pd. Anda tetap dapat membaca materi di Ruang Belajar.</span>`;
-                }
-            } else {
-                badgeEl.textContent = `🟢 Sesi Aktif · ${current.questionCount || 0} Soal · KKM ${current.kkm || 80}`;
-                badgeEl.style.background = 'rgba(16, 185, 129, 0.15)';
-                badgeEl.style.color = '#34d399';
-                badgeEl.style.borderColor = 'rgba(16, 185, 129, 0.4)';
-                if (descEl) descEl.textContent = current.description || 'Materi evaluasi pembelajaran kuis interaktif.';
+        if (accessStatus && !accessStatus.allowed) {
+            badgeEl.textContent = `🔒 Terjadwal (Jam Pak Hafidh) · ${current.questionCount || 0} Soal`;
+            badgeEl.style.background = 'rgba(234, 179, 8, 0.15)';
+            badgeEl.style.color = '#facc15';
+            badgeEl.style.borderColor = 'rgba(234, 179, 8, 0.4)';
+            if (descEl) {
+                descEl.innerHTML = `${current.description || ''} <span style="display:block; margin-top:6px; color:#facc15; font-size:0.83rem; font-weight:600;">🕒 Kuis dibuka otomatis saat jam pelajaran resmi atau rentang waktu yang diatur Guru Bpk. Muhammad Hafidh Putra Roshadi, S.Pd. Anda tetap dapat membaca materi di Ruang Belajar.</span>`;
             }
+        } else if (moduleId === 'modul_jaringan_keamanan') {
+            badgeEl.textContent = `🟢 Sesi Aktif · ${current.questionCount || 0} Soal · KKM ${current.kkm || 80}`;
+            badgeEl.style.background = 'rgba(16, 185, 129, 0.15)';
+            badgeEl.style.color = '#34d399';
+            badgeEl.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+            if (descEl) descEl.textContent = current.description || 'Materi evaluasi pembelajaran kuis interaktif.';
         } else {
             badgeEl.textContent = `${current.questionCount || 0} Soal · KKM ${current.kkm || 80} · Latihan Mandiri 🔓`;
             badgeEl.style.background = '';
@@ -220,6 +432,10 @@ async function handleHomeModuleChange(isUserAction = false) {
         }
     } else if (descEl) {
         descEl.textContent = current.description || 'Materi evaluasi pembelajaran kuis interaktif.';
+    }
+
+    if (isUserAction) {
+        refreshHomeStudentModuleGuide({ skipCloud: true });
     }
 }
 window.initModulesCatalog = initModulesCatalog;

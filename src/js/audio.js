@@ -516,11 +516,12 @@ async function checkCloudStudentSubmission(name, cls, targetModId) {
         const rMod = (typeof normalizeModuleId === 'function')
             ? normalizeModuleId(rModRaw, id, date)
             : (rModRaw || 'modul_detektif_fakta');
-        if (cMatch && nMatch && rMod === targetModId) {
-            const sig = `${payload.score}|${payload.date || ''}|${payload.isRemedial ? 1 : 0}|${payload.remedialScore ?? ''}`;
+        const modMatch = (!targetModId || targetModId === '*') ? true : (rMod === targetModId);
+        if (cMatch && nMatch && modMatch) {
+            const sig = `${rMod}|${payload.score}|${payload.date || ''}|${payload.isRemedial ? 1 : 0}|${payload.remedialScore ?? ''}`;
             if (!seenKeys.has(sig)) {
                 seenKeys.add(sig);
-                results.push(payload);
+                results.push({ ...payload, moduleId: rMod });
             }
         }
     };

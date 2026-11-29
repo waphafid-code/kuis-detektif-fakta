@@ -900,6 +900,7 @@
                         <span class="form-label-text">📚 3. Pilih Paket Kuis Evaluasi</span>
                         <span id="home-module-badge" class="module-badge-pill">20 Soal • Maks 100 Poin</span>
                     </label>
+                    <div id="home-student-module-notice" class="home-student-module-notice" style="display:none;"></div>
                     <select class="form-select" id="input-module" onchange="handleHomeModuleChange(true)">
                         <option value="modul_tryout_terpadu">🎯 Tryout Terpadu Informatika Kelas X (60 Soal • 6 Materi Inti)</option>
                         <option value="modul_jaringan_keamanan" selected>🛡️ Penilaian Harian: Infrastruktur Jaringan &amp; Keamanan Digital (20 Soal)</option>
@@ -1298,7 +1299,7 @@
                         <p>Anda memiliki <strong id="remedial-card-count" style="color: #fbbf24;">0</strong> butir soal yang belum tepat. Ikuti remedial mandiri ini untuk memperbaiki pemahaman konsep dan menaikkan nilai rapor jika diinginkan.</p>
                     </div>
                 </div>
-                <button type="button" class="btn btn-warning pulse-glow" onclick="openRemedialBriefing()" style="flex-shrink:0; white-space:nowrap; padding:10px 20px; font-weight:800; background:linear-gradient(135deg, #f59e0b, #d97706); color:#fff; border:none; box-shadow:0 4px 14px rgba(245,158,11,0.4);">
+                <button type="button" class="btn btn-warning pulse-glow" onclick="openRemedialBriefing()" style="flex-shrink:0; white-space:nowrap; padding:10px 20px; font-weight:800; box-shadow:0 4px 14px rgba(245,158,11,0.4);">
                     🔁 Mulai Remedial (Opsional) ➔
                 </button>
             </div>
