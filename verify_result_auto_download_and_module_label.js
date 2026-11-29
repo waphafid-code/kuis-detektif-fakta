@@ -14,7 +14,7 @@ for (const htmlFile of ['index.html', 'kuis_interaktif_dasbor_guru.html', 'src/i
     assert.ok(ringPos > 0 && modPos > ringPos && kkmPos > modPos, `${htmlFile}: #result-module-name harus berada tepat di antara .score-ring-container dan #kkm-status-banner`);
     assert.ok(/<strong id="result-module-name"[^>]*font-weight:\s*900/.test(html), `${htmlFile}: #result-module-name harus menggunakan <strong> tebal (font-weight: 900)`);
     assert.ok(html.includes('id="result-auto-download-note"'), `${htmlFile}: catatan auto-download rapor harus ada`);
-    assert.ok(html.includes('v3099-auto-rapor'), `${htmlFile}: cache-buster query tag harus terbarui`);
+    assert.ok(/\?v=2026\d{4}-v30\d\d/.test(html), `${htmlFile}: cache-buster query tag harus ada dan valid`);
 }
 console.log('✅ Test 1 PASS: Markup #result-module-name tebal & posisi di bawah skor valid pada semua file HTML.');
 

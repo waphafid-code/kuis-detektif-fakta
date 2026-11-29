@@ -4463,6 +4463,23 @@ function updateNetworkStatusDisplay(isOnline) {
 window.addEventListener('offline', () => updateNetworkStatusDisplay(false));
 window.addEventListener('online', () => updateNetworkStatusDisplay(true));
 
+// 📤 Keepalive Flush saat siswa berpindah aplikasi (mis. kembali ke WhatsApp) atau menutup tab
+function flushPendingOnExit() {
+    try {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        const pending = (typeof getPendingRecords === 'function') ? getPendingRecords() : [];
+        if (Array.isArray(pending) && pending.length > 0 && typeof flushPendingRecords === 'function') {
+            flushPendingRecords({ fastKeepalive: true }).catch(() => { });
+        }
+    } catch (e) { }
+}
+window.addEventListener('pagehide', flushPendingOnExit);
+if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') flushPendingOnExit();
+    });
+}
+
 // Background Sync Queue for Offline Submissions (terpadu dengan outbox storage.js)
 async function syncPendingOfflineRecords() {
     try {

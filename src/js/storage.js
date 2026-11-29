@@ -616,19 +616,20 @@ function markPendingRecordSynced(record, status = {}) {
 window.markPendingRecordSynced = markPendingRecordSynced;
 
 let _flushPendingBusy = false;
-async function flushPendingRecords() {
+async function flushPendingRecords(options) {
     if (_flushPendingBusy) return 0; // cegah pengiriman ganda saat dipicu bersamaan
     const queue = getPendingRecords();
     if (!queue || queue.length === 0) return 0;
     _flushPendingBusy = true;
     try {
-        return await _flushPendingRecordsInner(queue);
+        return await _flushPendingRecordsInner(queue, options);
     } finally {
         _flushPendingBusy = false;
     }
 }
 
-async function _flushPendingRecordsInner(queue) {
+async function _flushPendingRecordsInner(queue, options) {
+    const fastKeepalive = !!(options && options.fastKeepalive);
     console.log(`⏳ Memulai sinkronisasi ${queue.length} data nilai outbox (Firebase + Supabase)...`);
     const cfg = getSupabaseConfig();
     const tableName = cfg.table || 'quiz_results';
@@ -646,22 +647,18 @@ async function _flushPendingRecordsInner(queue) {
         let syncedFb = !!item.syncedFb;
         let syncedSb = !!item.syncedSb;
 
-        // 1. Firebase RTDB (hanya kirim jika belum tersinkron ke Firebase)
-        if (!syncedFb && typeof saveRecordToFirebase === 'function') {
-            try {
-                if (await saveRecordToFirebase(r, r.submissionProofId)) {
-                    syncedFb = true;
-                    updatedAny = true;
-                }
-            } catch (e) { }
-        }
+        const fbTask = (!syncedFb && typeof saveRecordToFirebase === 'function')
+            ? saveRecordToFirebase(r, r.submissionProofId).then(ok => {
+                if (ok) { syncedFb = true; updatedAny = true; }
+            }).catch(() => { })
+            : Promise.resolve();
 
-        // 2. Supabase (cegah baris duplikat sebelum insert, lalu SDK / REST fallback)
-        if (!syncedSb) {
+        const sbTask = (!syncedSb) ? (async () => {
             const uploadPayload = buildCloudRowPayload(r, r.submissionProofId);
-                const targetMod = (uploadPayload.wrong_questions && uploadPayload.wrong_questions.moduleId) || 'modul_detektif_fakta';
-                const targetProof = (uploadPayload.wrong_questions && uploadPayload.wrong_questions.proofId) || '';
-                const targetRem = !!(uploadPayload.wrong_questions && uploadPayload.wrong_questions.isRemedial);
+            const targetMod = (uploadPayload.wrong_questions && uploadPayload.wrong_questions.moduleId) || 'modul_detektif_fakta';
+            const targetProof = (uploadPayload.wrong_questions && uploadPayload.wrong_questions.proofId) || '';
+            const targetRem = !!(uploadPayload.wrong_questions && uploadPayload.wrong_questions.isRemedial);
+            if (!fastKeepalive) {
                 try {
                     const checkUrl = `${supabaseRestUrl}?student_name=eq.${encodeURIComponent(r.name)}&student_class=eq.${encodeURIComponent(r.class)}&score=eq.${Number(r.score) || 0}&select=id,wrong_questions&limit=10`;
                     const dupRes = await fetch(checkUrl, {
@@ -680,34 +677,40 @@ async function _flushPendingRecordsInner(queue) {
                         }
                     }
                 } catch (e) { }
-                if (!syncedSb && typeof supabaseClient !== 'undefined' && supabaseClient) {
-                    try {
-                        const { error } = await supabaseClient.from(tableName).insert([uploadPayload]);
-                        if (!error) {
-                            syncedSb = true;
-                            updatedAny = true;
-                        }
-                    } catch (e) { }
-                }
-                if (!syncedSb) {
-                    try {
-                        const res = await fetch(supabaseRestUrl, {
-                            method: 'POST',
-                            headers: {
-                                'apikey': cfg.key,
-                                'Authorization': 'Bearer ' + cfg.key,
-                                'Content-Type': 'application/json',
-                                'Prefer': 'return=minimal'
-                            },
-                            body: JSON.stringify(uploadPayload)
-                        });
-                        if (res.ok) {
-                            syncedSb = true;
-                            updatedAny = true;
-                        }
-                    } catch (e) { }
-                }
             }
+            if (!syncedSb && !fastKeepalive && typeof supabaseClient !== 'undefined' && supabaseClient) {
+                try {
+                    const { error } = await supabaseClient.from(tableName).insert([uploadPayload]);
+                    if (!error) {
+                        syncedSb = true;
+                        updatedAny = true;
+                    }
+                } catch (e) { }
+            }
+            if (!syncedSb) {
+                try {
+                    const sbBodyStr = JSON.stringify(uploadPayload);
+                    const canKeepAlive = sbBodyStr.length < 55000;
+                    const res = await fetch(supabaseRestUrl, {
+                        method: 'POST',
+                        headers: {
+                            'apikey': cfg.key,
+                            'Authorization': 'Bearer ' + cfg.key,
+                            'Content-Type': 'application/json',
+                            'Prefer': 'return=minimal'
+                        },
+                        body: sbBodyStr,
+                        ...(canKeepAlive ? { keepalive: true } : {})
+                    });
+                    if (res.ok) {
+                        syncedSb = true;
+                        updatedAny = true;
+                    }
+                } catch (e) { }
+            }
+        })() : Promise.resolve();
+
+        await Promise.allSettled([fbTask, sbTask]);
 
             if (syncedFb && syncedSb) {
                 fullyCompletedCount++;

@@ -1,0 +1,51 @@
+name: Supabase Weekly Keep-Alive
+
+on:
+  schedule:
+    # Jalankan setiap Senin 02:00 UTC (09:00 WIB) agar Supabase Free Tier tidak auto-pause saat libur > 7 hari
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Read-only ping Supabase quiz_results
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e "
+            const fs = require('fs');
+            const src = fs.readFileSync('js/storage.js', 'utf8');
+            const urlMatch = src.match(/DEFAULT_SUPABASE_URL\s*=\s*'([^']+)'/);
+            const keyMatch = src.match(/DEFAULT_SUPABASE_ANON_KEY\s*=\s*'([^']+)'/);
+            if (!urlMatch || !keyMatch) {
+              throw new Error('Tidak dapat membaca konfigurasi Supabase dari js/storage.js');
+            }
+            const pingUrl = urlMatch[1].replace(/\/$/, '') + '/rest/v1/quiz_results?select=id&limit=1';
+            (async () => {
+              const res = await fetch(pingUrl, {
+                headers: {
+                  apikey: keyMatch[1],
+                  Authorization: 'Bearer ' + keyMatch[1]
+                }
+              });
+              console.log('Supabase keep-alive status:', res.status);
+              if (!res.ok) {
+                const body = await res.text().catch(() => '');
+                throw new Error('Supabase keep-alive gagal HTTP ' + res.status + ': ' + body);
+              }
+            })().catch(err => {
+              console.error(err);
+              process.exit(1);
+            });
+          "
