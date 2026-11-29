@@ -1557,7 +1557,12 @@ window.addEventListener('beforeunload', (e) => {
     }
 });
 
-function onHomeClassChanged() {
+function onHomeClassChanged(suppressRemedialReset = false) {
+    if (!suppressRemedialReset && !window.__suppressRemedialResetOnClassSync) {
+        window.__remedialConfirmed = false;
+        window.__pendingRemedialRec = null;
+        if (typeof activePendingRemedialRecord !== 'undefined') activePendingRemedialRecord = null;
+    }
     const classSelect = document.getElementById('input-class');
     const nameSelect = document.getElementById('input-name');
     if (!classSelect || !nameSelect) return;
@@ -1768,13 +1773,26 @@ async function initiateQuiz() {
             return nameMatch && classMatch && rMod === targetModId;
         });
 
-        // 🛡️ ANTI-INCOGNITO & ANTI-CLEAR CACHE BYPASS GUARD:
-        // Jika di memori lokal perangkat kosong, cek ke Cloud apakah siswa ini sebenarnya sudah pernah submit
-        if (previousAttempts.length === 0 && (policy === 'single_only' || policy === 'allow_remedy' || policy === 'allow_twice_highest') && typeof checkCloudStudentSubmission === 'function') {
+        // 🛡️ ANTI-INCOGNITO & ANTI-LINTAS PERANGKAT GUARD:
+        // Cek ke Cloud bila memori lokal kosong ATAU belum terdeteksi riwayat remedial (cegah remedial ke-2 dari HP lain)
+        const hasLocalRem = previousAttempts.some(r => (typeof isGenuineStudentRemedial === 'function')
+            ? isGenuineStudentRemedial(r)
+            : (r && !r.adjustedByTeacher && r.isRemedial));
+        const shouldCheckCloud = (policy === 'single_only' || policy === 'allow_remedy' || policy === 'allow_twice_highest')
+            && typeof checkCloudStudentSubmission === 'function'
+            && !(typeof isCurrentStudentDemo === 'function' && isCurrentStudentDemo())
+            && (previousAttempts.length === 0 || !hasLocalRem);
+        if (shouldCheckCloud) {
             try {
-                const cloudSubmissions = await checkCloudStudentSubmission(name, cls, targetModId);
+                const cloudTimeoutMs = previousAttempts.length === 0 ? 5000 : 1500;
+                const cloudSubmissions = await Promise.race([
+                    checkCloudStudentSubmission(name, cls, targetModId),
+                    new Promise(res => setTimeout(() => res([]), cloudTimeoutMs))
+                ]);
                 if (Array.isArray(cloudSubmissions) && cloudSubmissions.length > 0) {
-                    previousAttempts = cloudSubmissions;
+                    previousAttempts = previousAttempts.length === 0
+                        ? cloudSubmissions
+                        : (typeof mergeRecordsList === 'function' ? mergeRecordsList(previousAttempts, cloudSubmissions) : [...previousAttempts, ...cloudSubmissions]);
                 }
             } catch (e) {
                 console.warn('Pengecekan cloud pra-ujian gagal:', e);
@@ -1829,34 +1847,79 @@ async function initiateQuiz() {
         }
 
         const isRemedialAllowed = (typeof loadRemedialSetting === 'function') ? loadRemedialSetting() : false;
-        const bestScore = previousAttempts.length > 0 ? Math.max(...previousAttempts.map(r => Number(r.score) || 0)) : 0;
-        const attemptCount = previousAttempts.length;
-
-        let canProceed = true;
-        let blockMessage = '';
-
-        // 🔁 ALUR REMEDIAL BARU: siswa bernilai tercatat < KKM + remedial dibuka guru => tawarkan remedial
-        // (bukan popup "nilai sudah tercatat" dan TIDAK terblokir meski akses ujian reguler kelas ditutup).
         const REMEDIAL_KKM = 80;
+        const isDemoStudent = (typeof isCurrentStudentDemo === 'function' && isCurrentStudentDemo());
+
+        const isPreFixRemedial = (typeof window !== 'undefined' && typeof window.isPreFixRemedialRecord === 'function')
+            ? window.isPreFixRemedialRecord
+            : (r) => {
+                if (!r) return false;
+                if (r.adjustedByTeacher) return true;
+                const dStr = String(r.remedialDate || r.date || r.quiz_date || '');
+                const mSlash = dStr.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+                if (mSlash) return Date.UTC(+mSlash[3], +mSlash[2] - 1, +mSlash[1]) < Date.UTC(2026, 10, 21);
+                const mIso = dStr.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+                if (mIso) return Date.UTC(+mIso[1], +mIso[2] - 1, +mIso[3]) < Date.UTC(2026, 10, 21);
+                if (r.timestamp) return Number(r.timestamp) < Date.UTC(2026, 10, 21);
+                return false;
+            };
+
+        const evalRem = (typeof window !== 'undefined' && typeof window.evaluateRemedialEligibility === 'function')
+            ? window.evaluateRemedialEligibility({
+                attempts: previousAttempts,
+                policy,
+                isRemedialConfigEnabled: isRemedialAllowed,
+                isDemo: isDemoStudent,
+                kkm: REMEDIAL_KKM
+            })
+            : (() => {
+                const validAtt = previousAttempts.filter(r => !r.isCheated || Number(r.score) > 0);
+                const best = validAtt.length > 0 ? Math.max(...validAtt.map(r => Number(r.score) || 0)) : 0;
+                const remRec = validAtt.find(r => !r.adjustedByTeacher && r.isRemedial && !isPreFixRemedial(r)) || null;
+                const usedRem = !isDemoStudent && !!remRec;
+                const remOpen = !!(isRemedialAllowed || policy === 'allow_remedy');
+                if (isDemoStudent) return { status: (remOpen && validAtt.length > 0 && best < REMEDIAL_KKM) ? 'eligible' : 'allowed', canProceed: true, bestScore: best, attemptCount: previousAttempts.length, hasUsedRemedial: false };
+                if (policy === 'allow_multiple') return { status: 'allowed', canProceed: true, bestScore: best, attemptCount: previousAttempts.length, hasUsedRemedial: usedRem };
+                if (usedRem) {
+                    return {
+                        status: 'exhausted',
+                        canProceed: false,
+                        bestScore: best,
+                        attemptCount: previousAttempts.length,
+                        hasUsedRemedial: true,
+                        blockTitle: '⛔ Batas Remedial Tercapai (Maksimal 1 Kali)',
+                        blockMessage: best >= REMEDIAL_KKM
+                            ? `Anda sudah menyelesaikan dan menuntaskan remedial pada modul ini (Nilai akhir: ${best}/100). Sesuai peraturan, remedial hanya dapat dilakukan 1 kali.`
+                            : `Anda sudah menggunakan kesempatan remedial (maksimal 1 kali) pada modul ini dengan nilai terakhir masih di bawah KKM (${best}/100). Sesuai peraturan, remedial hanya bisa dilakukan 1 kali.`,
+                        ruleNote: 'Peraturan Evaluasi: Kesempatan remedial hanya diberikan maksimal 1 kali per modul. Hubungi Guru Mata Pelajaran bila ada kendala teknis.'
+                    };
+                }
+                if (remOpen && validAtt.length > 0 && best < REMEDIAL_KKM) return { status: 'eligible', canProceed: true, bestScore: best, attemptCount: previousAttempts.length, hasUsedRemedial: false };
+                if (policy === 'allow_twice_highest' && previousAttempts.length >= 2) {
+                    return { status: 'blocked_twice', canProceed: false, bestScore: best, attemptCount: previousAttempts.length, blockTitle: 'Respon Sudah Tercatat (2x)', blockMessage: `Batas Pengumpulan Tercapai: Anda telah mengirimkan jawaban sebanyak 2 kali untuk modul ini. Nilai tertinggi Anda (${best}/100) telah tersimpan permanen di dasbor guru.` };
+                }
+                if (policy === 'allow_remedy' && validAtt.length > 0 && best >= REMEDIAL_KKM) {
+                    return { status: 'already_passed', canProceed: false, bestScore: best, attemptCount: previousAttempts.length, blockTitle: 'Anda Sudah Lulus KKM', blockMessage: `Anda sudah lulus KKM pada modul ini dengan nilai ${best}/100. Pengerjaan ulang hanya dibuka untuk siswa remedial.` };
+                }
+                if (policy === 'single_only' && validAtt.length > 0) {
+                    return { status: 'blocked_single', canProceed: false, bestScore: best, attemptCount: previousAttempts.length, blockTitle: 'Respon Sudah Tercatat', blockMessage: `Siswa ${name} sudah pernah mengirimkan jawaban kuis untuk modul ini (Nilai: ${best}/100). Sesuai pengaturan guru, kuis hanya dapat dikerjakan 1 kali.` };
+                }
+                return { status: 'allowed', canProceed: true, bestScore: best, attemptCount: previousAttempts.length, hasUsedRemedial: false };
+            })();
+
+        const bestScore = evalRem.bestScore;
+        const attemptCount = evalRem.attemptCount;
+        const alreadyRemedialed = evalRem.hasUsedRemedial;
+        const remedialEligible = evalRem.status === 'eligible';
         const lastRecordsForRem = previousAttempts.filter(r => !r.isCheated || Number(r.score) > 0);
-        // Remedial yang dikerjakan sebelum 21/11/2026 dinilai dengan kunci jawaban lama yang keliru,
-        // sehingga TIDAK menghabiskan jatah remedial (hanya berlaku bila nilai masih < KKM).
-        const isPreFixRemedial = (r) => {
-            if (!r) return false;
-            const dStr = String(r.date || r.quiz_date || '');
-            const mSlash = dStr.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-            if (mSlash) return Date.UTC(+mSlash[3], +mSlash[2] - 1, +mSlash[1]) < Date.UTC(2026, 10, 21);
-            const mIso = dStr.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
-            if (mIso) return Date.UTC(+mIso[1], +mIso[2] - 1, +mIso[3]) < Date.UTC(2026, 10, 21);
-            if (r.timestamp) return Number(r.timestamp) < Date.UTC(2026, 10, 21);
-            return false;
-        };
-        const alreadyRemedialed = !isCurrentStudentDemo() && lastRecordsForRem.some(r => r.isRemedial && !isPreFixRemedial(r));
-        const remedialEligible = isRemedialAllowed && (policy !== 'allow_multiple' || isCurrentStudentDemo())
-            && lastRecordsForRem.length > 0 && bestScore < REMEDIAL_KKM && !alreadyRemedialed;
         const remedialConfirmed = window.__remedialConfirmed === true;
         window.__remedialConfirmed = false;
         let pendingRemedialSource = null;
+
+        let canProceed = evalRem.canProceed;
+        let blockTitle = evalRem.blockTitle || 'Respon Sudah Tercatat';
+        let blockMessage = evalRem.blockMessage || '';
+        let blockRuleNote = evalRem.ruleNote || '';
 
         // 🔒 Verifikasi Akses Jadwal Guru Muhammad Hafidh Putra Roshadi, S.Pd. & Pengaturan Akses
         // Siswa yang memenuhi syarat remedial (< 80, belum remedial, remedial dibuka guru) tidak terblokir meski kelas reguler dikunci.
@@ -1878,7 +1941,7 @@ async function initiateQuiz() {
             return;
         }
 
-        if (remedialEligible || (remedialConfirmed && activeRemRec)) {
+        if (!alreadyRemedialed && (remedialEligible || (remedialConfirmed && activeRemRec))) {
             const sorted = lastRecordsForRem.length > 0
                 ? [...lastRecordsForRem].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))
                 : [activeRemRec];
@@ -1896,40 +1959,7 @@ async function initiateQuiz() {
                 return;
             }
             pendingRemedialSource = sorted[0] || activeRemRec;
-        }
-
-        if (pendingRemedialSource) {
-            canProceed = true; // jalur remedial: lewati pemblokiran "sudah tercatat"
-        } else if (policy === 'allow_twice_highest') {
-            // ✌️ OPSI GURU: Dapat dikumpulkan 2 kali dan ambil nilai tertinggi
-            // Tidak peduli apakah anak sudah atau belum kumpulkan jawaban (attempt 0 atau 1), TETAP BISA!
-            if (attemptCount >= 2) {
-                canProceed = false;
-                blockMessage = `Batas Pengumpulan Tercapai: Anda telah mengirimkan jawaban sebanyak 2 kali untuk modul ini. Nilai tertinggi Anda (${bestScore}/100) telah tersimpan permanen di dasbor guru.`;
-            }
-        } else if (policy === 'allow_multiple') {
-            // ♾️ Ujian bebas tanpa batas pengulangan
             canProceed = true;
-        } else if (policy === 'allow_remedy') {
-            // ⭐ Boleh remedi jika belum tuntas KKM 80
-            if (attemptCount > 0 && bestScore >= 80 && !isRemedialAllowed) {
-                canProceed = false;
-                blockMessage = `Anda sudah lulus KKM pada modul ini dengan nilai ${bestScore}/100. Pengerjaan ulang hanya dibuka untuk siswa remedial.`;
-            }
-        } else {
-            // 1️⃣ single_only: Hanya 1 kali pengerjaan
-            // Abaikan attempt yang hanya berupa diskualifikasi sistem tanpa nilai / skor 0 akibat kendala teknis lama
-            const validAttempts = previousAttempts.filter(r => !r.isCheated || Number(r.score) > 0);
-            if (validAttempts.length > 0) {
-                if (typeof isCurrentStudentDemo === 'function' && isCurrentStudentDemo()) {
-                    canProceed = true; // 🧪 Akun demo bebas mengulang pengujian
-                } else {
-                    canProceed = false;
-                    blockMessage = alreadyRemedialed
-                        ? `Siswa ${name} sudah menggunakan kesempatan remedial untuk modul ini (Nilai akhir: ${bestScore}/100). Remedial hanya dapat dilakukan 1 kali.`
-                        : `Siswa ${name} sudah pernah mengirimkan jawaban kuis untuk modul ini (Nilai: ${bestScore}/100). Sesuai pengaturan guru, kuis hanya dapat dikerjakan 1 kali.`;
-                }
-            }
         }
 
         if (!canProceed) {
@@ -1937,16 +1967,24 @@ async function initiateQuiz() {
             const prev = previousAttempts[0] || {};
             const dupModal = document.getElementById('already-submitted-modal');
             if (dupModal) {
+                const elTitle = document.getElementById('dup-modal-title') || dupModal.querySelector('.modal-dup-title');
                 const elName = document.getElementById('dup-student-name');
                 const elClass = document.getElementById('dup-student-class');
                 const elScore = document.getElementById('dup-student-score');
                 const elMeta = document.getElementById('dup-student-meta');
-                const pDesc = dupModal.querySelector('p');
+                const pDesc = document.getElementById('dup-modal-desc') || dupModal.querySelector('p');
+                const pRule = document.getElementById('dup-modal-rule-note');
+                if (elTitle) elTitle.textContent = blockTitle;
                 if (elName) elName.textContent = name;
                 if (elClass) elClass.textContent = `Kelas: ${cls}`;
                 if (elScore) elScore.textContent = `Nilai Terbaik: ${bestScore} / 100 (${attemptCount}x Pengumpulan)`;
                 if (elMeta) elMeta.textContent = `Waktu Submit: ${prev.time || '-'}, ${prev.date || ''} · Durasi: ${prev.duration || '-'}`;
                 if (pDesc && blockMessage) pDesc.textContent = blockMessage;
+                if (pRule) {
+                    pRule.innerHTML = blockRuleNote
+                        ? `<em>${typeof escapeHtml === 'function' ? escapeHtml(blockRuleNote) : blockRuleNote}</em>`
+                        : '<em>Pengaturan kuis saat ini diset oleh guru mata pelajaran hanya menerima <strong>1 kali pengiriman (Single Submission)</strong>. Jika Anda memerlukan ujian perbaikan atau remedi, silakan hubungi guru mata pelajaran untuk membuka akses respon.</em>';
+                }
                 dupModal.classList.add('active');
             } else {
                 showToast(blockMessage, '⚠️');
@@ -3464,6 +3502,7 @@ async function finishQuiz() {
         class: studentClass,
         score: displayScore,
         isRemedial: isRemedialSession,
+        remedialDate: isRemedialSession ? now.toLocaleDateString('id-ID') : null,
         originalScore: isRemedialSession && remedialSourceRecord ? remedialSourceRecord.score : null,
         remedialScore: isRemedialSession ? finalScore : null,
         pointsEarned: earnedPointsTotal,
@@ -3882,18 +3921,25 @@ async function finishQuiz() {
     const remedialBtnCount = document.getElementById('remedial-q-count');
 
     const wrongList = record.wrongQuestions || [];
-    const isPreFixRem = (r) => {
-        if (!r) return false;
-        const dStr = String(r.date || r.quiz_date || '');
-        const mSlash = dStr.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-        if (mSlash) return Date.UTC(+mSlash[3], +mSlash[2] - 1, +mSlash[1]) < Date.UTC(2026, 10, 21);
-        const mIso = dStr.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
-        if (mIso) return Date.UTC(+mIso[1], +mIso[2] - 1, +mIso[3]) < Date.UTC(2026, 10, 21);
-        if (r.timestamp) return Number(r.timestamp) < Date.UTC(2026, 10, 21);
-        return false;
-    };
-    const hasAlreadyRemedialed = !isCurrentStudentDemo() && prevStudentAttempts.some(r => r.isRemedial && !isPreFixRem(r));
-    const canOfferRemedial = !isPassed && !isRemedialSession && isRemedialConfigEnabled && !hasAlreadyRemedialed && submissionPolicy !== 'allow_multiple';
+    const isPreFixRem = (typeof window !== 'undefined' && typeof window.isPreFixRemedialRecord === 'function')
+        ? window.isPreFixRemedialRecord
+        : (r) => {
+            if (!r) return false;
+            if (r.adjustedByTeacher) return true;
+            const dStr = String(r.remedialDate || r.date || r.quiz_date || '');
+            const mSlash = dStr.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+            if (mSlash) return Date.UTC(+mSlash[3], +mSlash[2] - 1, +mSlash[1]) < Date.UTC(2026, 10, 21);
+            const mIso = dStr.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+            if (mIso) return Date.UTC(+mIso[1], +mIso[2] - 1, +mIso[3]) < Date.UTC(2026, 10, 21);
+            if (r.timestamp) return Number(r.timestamp) < Date.UTC(2026, 10, 21);
+            return false;
+        };
+    const isGenuineRemCheck = (typeof window !== 'undefined' && typeof window.isGenuineStudentRemedial === 'function')
+        ? window.isGenuineStudentRemedial
+        : (r) => !!(r && !r.adjustedByTeacher && r.isRemedial && !isPreFixRem(r));
+    const hasAlreadyRemedialed = !isCurrentStudentDemo() && prevStudentAttempts.some(r => isGenuineRemCheck(r));
+    const effectiveRemConfigOpen = isRemedialConfigEnabled || submissionPolicy === 'allow_remedy';
+    const canOfferRemedial = !isPassed && !isRemedialSession && effectiveRemConfigOpen && !hasAlreadyRemedialed && submissionPolicy !== 'allow_multiple';
 
     if (canOfferRemedial) {
         remedialSourceRecord = record;
@@ -3906,6 +3952,7 @@ async function finishQuiz() {
             if (rText) rText.innerHTML = `Nilai Anda (${displayScore}/100) belum mencapai KKM 80. Guru membuka kesempatan 1x remedial untuk memperbaiki nilai rapor Anda.`;
             const rBtn = remedialCard.querySelector('button');
             if (rBtn) {
+                rBtn.style.display = '';
                 rBtn.innerHTML = '🔁 Lanjutkan Remedial ➔';
                 rBtn.onclick = () => openRemedialOffer(studentName, studentClass, activeModTitle, record);
             }
@@ -3925,6 +3972,18 @@ async function finishQuiz() {
                 openRemedialOffer(studentName, studentClass, activeModTitle, record);
             }
         }, 1300);
+    } else if (!isPassed && (isRemedialSession || hasAlreadyRemedialed) && !isCurrentStudentDemo() && submissionPolicy !== 'allow_multiple') {
+        // 🔒 Sudah remedial 1x tetapi nilai akhir masih < KKM: tampilkan pesan jelas bahwa remedial cuma bisa 1x
+        if (remedialCard) {
+            remedialCard.style.display = 'flex';
+            const rTitle = remedialCard.querySelector('h4');
+            if (rTitle) rTitle.textContent = '🔒 Kesempatan Remedial Sudah Terpakai (Maksimal 1 Kali)';
+            const rText = remedialCard.querySelector('p');
+            if (rText) rText.innerHTML = `Nilai akhir terbaik Anda (${displayScore}/100) belum mencapai KKM 80, namun Anda sudah mengikuti remedial 1 kali. <strong>Sesuai peraturan, remedial hanya dapat dilakukan 1 kali.</strong> Nilai tertinggi tetap tercatat resmi di Dasbor Guru.`;
+            const rBtn = remedialCard.querySelector('button');
+            if (rBtn) rBtn.style.display = 'none';
+        }
+        if (btnStartRemedial) btnStartRemedial.style.display = 'none';
     } else {
         if (remedialCard) remedialCard.style.display = 'none';
         if (btnStartRemedial) btnStartRemedial.style.display = 'none';
@@ -4164,6 +4223,9 @@ function openRemedialOffer(name, cls, moduleTitle, rec) {
 
 function closeRemedialOffer() {
     if (typeof sfxClick === 'function') sfxClick();
+    window.__remedialConfirmed = false;
+    window.__pendingRemedialRec = null;
+    activePendingRemedialRecord = null;
     const modal = document.getElementById('remedial-offer-modal');
     if (modal) modal.classList.remove('active');
 }
@@ -4184,7 +4246,7 @@ async function confirmRemedialStart() {
         if (clsSelect) {
             clsSelect.value = rec.class;
             if (typeof onHomeClassChanged === 'function') {
-                try { onHomeClassChanged(); } catch (e) { }
+                try { onHomeClassChanged(true); } catch (e) { }
             }
         }
         if (nameSelect) {

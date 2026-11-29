@@ -145,9 +145,9 @@ function mergeRecordsList(existingList, incomingList) {
                 : ((item.originalScore !== undefined && item.originalScore !== null)
                     ? Number(item.originalScore)
                     : Math.min(Number(cur.score) || 0, Number(item.score) || 0));
+            const remedialSourceObj = [item, cur].find(x => x && x.isRemedial && !x.adjustedByTeacher);
             const isRem = !!(cur.isRemedial || item.isRemedial) && (origScore < 80);
             const bestScore = Math.max(Number(cur.score) || 0, Number(item.score) || 0);
-            const isSameSubmission = (cur.submissionProofId && item.submissionProofId && cur.submissionProofId === item.submissionProofId) || (cur.id && item.id && cur.id === item.id);
             // Simpan capaian remedial mentah apa adanya. Jangan campur dengan
             // nilai resmi/awal: jika remedial 60 sementara nilai awal 79, kolom
             // "Nilai Remedial" harus tetap 60, sedangkan nilai rapor resmi 79.
@@ -159,15 +159,22 @@ function mergeRecordsList(existingList, incomingList) {
                 ? Math.max(...recordedRemedialScores)
                 : (isRem ? bestScore : 0);
             // 🧑‍🏫 Penyesuaian resmi guru (mis. koreksi kesalahan sistem) selalu menang atas hitungan otomatis
-            const adj = [cur, item].find(x => x && x.adjustedByTeacher && x.adjustedScore != null);
-            const finalScore = adj ? Number(adj.adjustedScore) : (isRem ? Math.min(80, Math.max(origScore, bestRemScore || 0)) : bestScore);
+            const adj = [cur, item].find(x => x && x.adjustedByTeacher && x.adjustedScore != null)
+                || [cur, item].find(x => x && x.adjustedByTeacher);
+            const adjScore = (adj && adj.adjustedScore != null) ? Number(adj.adjustedScore) : null;
+            const finalScore = (adjScore !== null) ? adjScore : (isRem ? Math.min(80, Math.max(origScore, bestRemScore || 0)) : bestScore);
             const higher = (Number(item.score) || 0) >= (Number(cur.score) || 0) ? item : cur;
+            const preservedRemDate = (remedialSourceObj && (remedialSourceObj.remedialDate || remedialSourceObj.date))
+                || cur.remedialDate
+                || item.remedialDate
+                || null;
             map.set(k, {
                 ...cur,
                 ...item,
                 score: finalScore,
                 isRemedial: isRem || !!adj,
-                ...(adj ? { adjustedByTeacher: true, adjustedScore: Number(adj.adjustedScore), adjustmentNote: adj.adjustmentNote || '' } : {}),
+                ...(adj ? { adjustedByTeacher: true, ...(adjScore !== null ? { adjustedScore: adjScore } : {}), adjustmentNote: adj.adjustmentNote || '' } : {}),
+                ...(preservedRemDate ? { remedialDate: preservedRemDate } : {}),
                 originalScore: (isRem || adj) ? origScore : (cur.originalScore ?? item.originalScore ?? null),
                 remedialScore: (isRem || adj) ? (hasRecordedRemedialScore ? bestRemScore : (isRem ? bestRemScore : finalScore)) : null,
                 correct: higher.correct !== undefined ? higher.correct : (item.correct !== undefined ? item.correct : cur.correct),
@@ -183,6 +190,148 @@ function mergeRecordsList(existingList, incomingList) {
     return Array.from(map.values());
 }
 window.mergeRecordsList = mergeRecordsList;
+
+const REMEDIAL_KEY_FIX_CUTOFF_MS = Date.UTC(2026, 10, 21); // 21 Nov 2026 UTC
+
+function _parseRecordDateUtcMs(dStr) {
+    if (!dStr) return 0;
+    const s = String(dStr);
+    const mSlash = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (mSlash) return Date.UTC(+mSlash[3], +mSlash[2] - 1, +mSlash[1]);
+    const mIso = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (mIso) return Date.UTC(+mIso[1], +mIso[2] - 1, +mIso[3]);
+    return 0;
+}
+
+function isPreFixRemedialRecord(r) {
+    if (!r || typeof r !== 'object') return false;
+    // Penyesuaian nilai oleh guru (bukan remedial mandiri siswa) tidak menghabiskan jatah 1x remedial siswa
+    if (r.adjustedByTeacher) return true;
+    const remDateMs = _parseRecordDateUtcMs(r.remedialDate || r.date || r.quiz_date);
+    if (remDateMs > 0) return remDateMs < REMEDIAL_KEY_FIX_CUTOFF_MS;
+    if (r.timestamp) return Number(r.timestamp) < REMEDIAL_KEY_FIX_CUTOFF_MS;
+    return false;
+}
+window.isPreFixRemedialRecord = isPreFixRemedialRecord;
+
+function isGenuineStudentRemedial(r) {
+    if (!r || typeof r !== 'object' || r.isCheated) return false;
+    if (r.remedialAttempt && !r.remedialAttempt.adjustedByTeacher && !isPreFixRemedialRecord(r.remedialAttempt)) {
+        return true;
+    }
+    return !!(r.isRemedial && !r.adjustedByTeacher && !isPreFixRemedialRecord(r));
+}
+window.isGenuineStudentRemedial = isGenuineStudentRemedial;
+
+/**
+ * Evaluasi status kelayakan remedial siswa secara tunggal & deterministik (Matt Pocock state model).
+ * Mengembalikan status eksplisit agar tidak terjadi siswa belum remedial dianggap sudah remedial
+ * atau siswa yang sudah remedial 1x bisa terus mengulang saat nilai < KKM.
+ */
+function evaluateRemedialEligibility({ attempts, policy = 'single_only', isRemedialConfigEnabled = false, isDemo = false, kkm = 80 }) {
+    const allAttempts = Array.isArray(attempts) ? attempts.filter(Boolean) : [];
+    const validAttempts = allAttempts.filter(r => !r.isCheated || Number(r.score) > 0);
+    const bestScore = validAttempts.length > 0
+        ? Math.max(...validAttempts.map(r => Number(r.score) || 0))
+        : (allAttempts.length > 0 ? Math.max(...allAttempts.map(r => Number(r.score) || 0)) : 0);
+    const attemptCount = allAttempts.length;
+    const usedRemedialRecord = validAttempts.find(r => isGenuineStudentRemedial(r)) || null;
+    const hasUsedRemedial = !isDemo && !!usedRemedialRecord;
+    const effectiveRemedialOpen = !!(isRemedialConfigEnabled || policy === 'allow_remedy');
+
+    if (isDemo) {
+        if (effectiveRemedialOpen && validAttempts.length > 0 && bestScore < kkm) {
+            return { status: 'eligible', canProceed: true, bestScore, attemptCount, hasUsedRemedial: false, usedRemedialRecord: null, isRemedialOpen: effectiveRemedialOpen };
+        }
+        return { status: 'allowed', canProceed: true, bestScore, attemptCount, hasUsedRemedial: false, usedRemedialRecord: null, isRemedialOpen: effectiveRemedialOpen };
+    }
+
+    if (policy === 'allow_multiple') {
+        return { status: 'allowed', canProceed: true, bestScore, attemptCount, hasUsedRemedial, usedRemedialRecord, isRemedialOpen: effectiveRemedialOpen };
+    }
+
+    if (hasUsedRemedial) {
+        const remAttemptRaw = (usedRemedialRecord.remedialScore != null) ? Number(usedRemedialRecord.remedialScore) : bestScore;
+        const msg = bestScore >= kkm
+            ? `Anda sudah menyelesaikan dan menuntaskan remedial pada modul ini (Nilai akhir: ${bestScore}/100). Sesuai peraturan, remedial hanya dapat dilakukan 1 kali.`
+            : `Anda sudah menggunakan kesempatan remedial (maksimal 1 kali) pada modul ini dengan nilai terakhir masih di bawah KKM (${bestScore}/100, capaian remedial ${remAttemptRaw}/100). Sesuai peraturan, remedial hanya bisa dilakukan 1 kali.`;
+        return {
+            status: 'exhausted',
+            canProceed: false,
+            bestScore,
+            attemptCount,
+            hasUsedRemedial: true,
+            usedRemedialRecord,
+            isRemedialOpen: effectiveRemedialOpen,
+            blockTitle: '⛔ Batas Remedial Tercapai (Maksimal 1 Kali)',
+            blockMessage: msg,
+            ruleNote: 'Peraturan Evaluasi: Kesempatan remedial hanya diberikan maksimal 1 kali per modul. Jika terjadi kendala teknis saat ujian, hubungi Guru Mata Pelajaran.'
+        };
+    }
+
+    if (effectiveRemedialOpen && validAttempts.length > 0 && bestScore < kkm) {
+        return {
+            status: 'eligible',
+            canProceed: true,
+            bestScore,
+            attemptCount,
+            hasUsedRemedial: false,
+            usedRemedialRecord: null,
+            isRemedialOpen: effectiveRemedialOpen
+        };
+    }
+
+    if (policy === 'allow_twice_highest') {
+        if (attemptCount >= 2) {
+            return {
+                status: 'blocked_twice',
+                canProceed: false,
+                bestScore,
+                attemptCount,
+                hasUsedRemedial: false,
+                usedRemedialRecord: null,
+                isRemedialOpen: effectiveRemedialOpen,
+                blockTitle: 'Respon Sudah Tercatat (2x)',
+                blockMessage: `Batas Pengumpulan Tercapai: Anda telah mengirimkan jawaban sebanyak 2 kali untuk modul ini. Nilai tertinggi Anda (${bestScore}/100) telah tersimpan permanen di dasbor guru.`
+            };
+        }
+        return { status: 'allowed', canProceed: true, bestScore, attemptCount, hasUsedRemedial: false, usedRemedialRecord: null, isRemedialOpen: effectiveRemedialOpen };
+    }
+
+    if (policy === 'allow_remedy') {
+        if (validAttempts.length > 0 && bestScore >= kkm) {
+            return {
+                status: 'already_passed',
+                canProceed: false,
+                bestScore,
+                attemptCount,
+                hasUsedRemedial: false,
+                usedRemedialRecord: null,
+                isRemedialOpen: effectiveRemedialOpen,
+                blockTitle: 'Anda Sudah Lulus KKM',
+                blockMessage: `Anda sudah lulus KKM pada modul ini dengan nilai ${bestScore}/100. Pengerjaan ulang hanya dibuka untuk siswa remedial yang belum tuntas (< ${kkm}).`
+            };
+        }
+        return { status: 'allowed', canProceed: true, bestScore, attemptCount, hasUsedRemedial: false, usedRemedialRecord: null, isRemedialOpen: effectiveRemedialOpen };
+    }
+
+    if (validAttempts.length > 0) {
+        return {
+            status: 'blocked_single',
+            canProceed: false,
+            bestScore,
+            attemptCount,
+            hasUsedRemedial: false,
+            usedRemedialRecord: null,
+            isRemedialOpen: effectiveRemedialOpen,
+            blockTitle: 'Respon Sudah Tercatat',
+            blockMessage: `Anda sudah pernah mengirimkan jawaban kuis untuk modul ini (Nilai: ${bestScore}/100). Sesuai pengaturan guru, kuis hanya dapat dikerjakan 1 kali.`
+        };
+    }
+
+    return { status: 'allowed', canProceed: true, bestScore, attemptCount, hasUsedRemedial: false, usedRemedialRecord: null, isRemedialOpen: effectiveRemedialOpen };
+}
+window.evaluateRemedialEligibility = evaluateRemedialEligibility;
 
 function purgeFakeJkiRecords(list) {
     if (!Array.isArray(list)) return [];
@@ -344,7 +493,9 @@ async function checkCloudStudentSubmission(name, cls, targetModId) {
                         moduleTitle: wq.moduleTitle || '',
                         isRemedial: !!wq.isRemedial,
                         originalScore: wq.originalScore,
-                        remedialScore: wq.remedialScore
+                        remedialScore: wq.remedialScore,
+                        ...(wq.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: wq.adjustmentNote || '' } : {}),
+                        ...(wq.remedialDate ? { remedialDate: wq.remedialDate } : {})
                     });
                 });
             }
@@ -1414,7 +1565,15 @@ async function syncWithBackend(showFeedback = false) {
 
                 if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
                     wqObj = r.wrong_questions;
-                    if (wqObj.isRemedial) remFlags = { isRemedial: true, originalScore: wqObj.originalScore, remedialScore: wqObj.remedialScore };
+                    if (wqObj.isRemedial || wqObj.adjustedByTeacher) {
+                        remFlags = {
+                            isRemedial: !!wqObj.isRemedial,
+                            originalScore: wqObj.originalScore,
+                            remedialScore: wqObj.remedialScore,
+                            ...(wqObj.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: wqObj.adjustmentNote || '' } : {}),
+                            ...(wqObj.remedialDate ? { remedialDate: wqObj.remedialDate } : {})
+                        };
+                    }
                     extractedModId = wqObj.moduleId;
                     extractedModTitle = wqObj.moduleTitle;
                     extractedWrong = Array.isArray(wqObj.list) ? wqObj.list : [];

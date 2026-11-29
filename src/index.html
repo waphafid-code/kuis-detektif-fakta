@@ -41,9 +41,9 @@
         }
     </script>
     <!-- QuizMaster Modern Design System & UI Styling -->
-    <link rel="stylesheet" href="css/style.css?v=20261129-v3099-flow-audit">
+    <link rel="stylesheet" href="css/style.css?v=20261129-v3099-remedial-rule">
     <!-- Cyber Guardian Sentinel Protocol & Gemini Teacher AI Assistant Styling -->
-    <link rel="stylesheet" href="css/guardian_and_chatbot.css?v=20261129-v3099-flow-audit">
+    <link rel="stylesheet" href="css/guardian_and_chatbot.css?v=20261129-v3099-remedial-rule">
 
 
 </head>
@@ -225,22 +225,16 @@
                 <div class="pin-slot-dot" id="pdot-3"></div>
             </div>
 
-            <!-- Real Input Container with Eye Toggle (type="tel" + text-security prevents Chrome "Simpan Sandi?" popup from blocking WebAuthn) -->
+            <!-- Real Input Container with Eye Toggle (type="tel" + -webkit-text-security prevents Chrome "Simpan Sandi?" popup from blocking WebAuthn) -->
             <div class="pin-input-hidden-wrap">
                 <input type="tel" id="pin-input" class="pin-real-input" maxlength="4" inputmode="numeric"
                     pattern="[0-9]*" autocomplete="off" data-lpignore="true" data-form-type="other"
-                    style="-webkit-text-security: disc; text-security: disc;" placeholder="••••"
+                    style="-webkit-text-security: disc;" placeholder="••••"
                     oninput="onPinInputChanged()"
                     onkeydown="if(event.key==='Enter')submitPin(); else if(event.key==='Escape')closeModal();">
                 <button type="button" class="pin-eye-btn" id="btn-pin-eye" onclick="togglePinVisibility()"
                     title="Lihat / Sembunyikan PIN">👁️</button>
             </div>
-
-        <!-- Real Input Container with Eye Toggle (type="tel" + text-security prevents Chrome "Simpan Sandi?" popup from blocking WebAuthn) -->
-        <div class="pin-input-hidden-wrap">
-            <input type="tel" id="pin-input" class="pin-real-input" maxlength="4" inputmode="numeric" pattern="[0-9]*" autocomplete="off" data-lpignore="true" data-form-type="other" style="-webkit-text-security: disc;" placeholder="••••" oninput="onPinInputChanged()" onkeydown="if(event.key==='Enter')submitPin(); else if(event.key==='Escape')closeModal();">
-            <button type="button" class="pin-eye-btn" id="btn-pin-eye" onclick="togglePinVisibility()" title="Lihat / Sembunyikan PIN">👁️</button>
-        </div>
 
             <!-- Security Notice (Terenkripsi, Tanpa Membocorkan PIN) -->
             <div class="pin-hint-box"
@@ -621,8 +615,8 @@
                     <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
                 </svg>
             </div>
-            <h3 class="modal-dup-title" style="margin-bottom: 8px; font-weight: 700;">Respon Sudah Tercatat</h3>
-            <p style="color: var(--text-secondary); line-height: 1.5; margin-bottom: 14px; font-size: 0.92rem;">
+            <h3 class="modal-dup-title" id="dup-modal-title" style="margin-bottom: 8px; font-weight: 700;">Respon Sudah Tercatat</h3>
+            <p id="dup-modal-desc" style="color: var(--text-secondary); line-height: 1.5; margin-bottom: 14px; font-size: 0.92rem;">
                 Halo <strong id="dup-student-name" style="color: var(--accent);">-</strong>, Anda sudah pernah
                 menyelesaikan dan mengirimkan jawaban kuis ini sebelumnya:
             </p>
@@ -639,7 +633,7 @@
                 </div>
             </div>
 
-            <p style="font-size: 0.83rem; color: var(--text-muted); margin-bottom: 20px; line-height: 1.45;">
+            <p id="dup-modal-rule-note" style="font-size: 0.83rem; color: var(--text-muted); margin-bottom: 20px; line-height: 1.45;">
                 <em>Pengaturan kuis saat ini diset oleh guru mata pelajaran hanya menerima <strong>1 kali pengiriman
                         (Single Submission)</strong>. Jika Anda memerlukan ujian perbaikan atau remedi, silakan hubungi
                     guru mata pelajaran untuk membuka akses respon.</em>
@@ -3030,29 +3024,29 @@
     <!-- ============================================================ -->
     <!-- 🧩 MODULAR JAVASCRIPT LIBRARIES & ENGINES                   -->
     <!-- ============================================================ -->
-    <script src="js/student_roster.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/default_records.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/default_questions.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/doc_parser.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/ai_nemotron.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/quiz_manager.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/question_editor.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/firebase_sync.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/deviceTier.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/storage.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/audio.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/particles.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/quiz_engine.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/rapor_excel.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/dashboard.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/export_reports.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/ai_studio.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/diagnostics.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/learning_hub.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/mini_games.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/teacher_chatbot.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/cyber_guardian_game.js?v=20261129-v3099-flow-audit"></script>
-    <script src="js/app.js?v=20261129-v3099-flow-audit"></script>
+    <script src="js/student_roster.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/default_records.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/default_questions.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/doc_parser.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/ai_nemotron.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/quiz_manager.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/question_editor.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/firebase_sync.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/deviceTier.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/storage.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/audio.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/particles.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/quiz_engine.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/rapor_excel.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/dashboard.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/export_reports.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/ai_studio.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/diagnostics.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/learning_hub.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/mini_games.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/teacher_chatbot.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/cyber_guardian_game.js?v=20261129-v3099-remedial-rule"></script>
+    <script src="js/app.js?v=20261129-v3099-remedial-rule"></script>
 
 </body>
 

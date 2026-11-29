@@ -171,6 +171,8 @@ async function saveRecordToFirebase(record, proofCode) {
                 isRemedial: !!record.isRemedial,
                 originalScore: record.isRemedial ? (record.originalScore ?? null) : null,
                 remedialScore: record.isRemedial ? (record.remedialScore ?? null) : null,
+                ...(record.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: record.adjustmentNote || '' } : {}),
+                ...(record.remedialDate ? { remedialDate: record.remedialDate } : {}),
                 topicBreakdown: record.topicBreakdown || null,
                 detailedAnswers: (typeof compactDetailedAnswersForCloud === 'function')
                     ? compactDetailedAnswersForCloud(record.detailedAnswers)
@@ -330,7 +332,13 @@ function mapFirebaseRows(data) {
             cheatReason: r.cheat_reason || r.cheatReason || wqObj.cheatReason || null,
             statusNote: r.status_note || r.statusNote || wqObj.statusNote || null,
             tabSwitchCount: Number(r.tab_switch_count ?? r.tabSwitchCount ?? wqObj.tabSwitchCount ?? 0) || 0,
-            ...(wqObj.isRemedial ? { isRemedial: true, originalScore: wqObj.originalScore, remedialScore: wqObj.remedialScore } : {})
+            ...((wqObj.isRemedial || wqObj.adjustedByTeacher) ? {
+                isRemedial: !!wqObj.isRemedial,
+                originalScore: wqObj.originalScore,
+                remedialScore: wqObj.remedialScore,
+                ...(wqObj.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: wqObj.adjustmentNote || '' } : {}),
+                ...(wqObj.remedialDate ? { remedialDate: wqObj.remedialDate } : {})
+            } : {})
         });
     });
 
@@ -449,7 +457,13 @@ async function fetchFirebaseRecords() {
                     moduleId: r.wrong_questions?.moduleId || 'modul_detektif_fakta',
                     moduleTitle: r.wrong_questions?.moduleTitle || 'Misi Detektif Fakta',
                     submissionProofId: r.submission_proof_id || doc.id,
-                    ...((r.wrong_questions && r.wrong_questions.isRemedial) ? { isRemedial: true, originalScore: r.wrong_questions.originalScore, remedialScore: r.wrong_questions.remedialScore } : {})
+                    ...((r.wrong_questions && (r.wrong_questions.isRemedial || r.wrong_questions.adjustedByTeacher)) ? {
+                        isRemedial: !!r.wrong_questions.isRemedial,
+                        originalScore: r.wrong_questions.originalScore,
+                        remedialScore: r.wrong_questions.remedialScore,
+                        ...(r.wrong_questions.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: r.wrong_questions.adjustmentNote || '' } : {}),
+                        ...(r.wrong_questions.remedialDate ? { remedialDate: r.wrong_questions.remedialDate } : {})
+                    } : {})
                 });
             });
             return records;

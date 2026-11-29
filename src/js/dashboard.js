@@ -1172,8 +1172,8 @@ const REMEDIAL_SETTING_KEY = 'quizmaster_remedial_enabled';
 function loadRemedialSetting() {
     try {
         const v = localStorage.getItem(REMEDIAL_SETTING_KEY);
-        if (v === 'enabled') return true;
-        if (v === 'disabled') return false;
+        if (v === 'enabled' || v === 'true') return true;
+        if (v === 'disabled' || v === 'false') return false;
     } catch (e) { }
     return false; // Default: Terkunci selama ujian, hanya aktif jika dibuka oleh Guru
 }

@@ -185,6 +185,8 @@ function buildCloudRowPayload(record, proofCode, options = {}) {
             isRemedial: !!r.isRemedial,
             originalScore: r.isRemedial ? (r.originalScore ?? null) : null,
             remedialScore: r.isRemedial ? (r.remedialScore ?? null) : null,
+            ...(r.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: r.adjustmentNote || '' } : {}),
+            ...(r.remedialDate ? { remedialDate: r.remedialDate } : {}),
             topicBreakdown: r.topicBreakdown || null,
             detailedAnswers: compactDetails,
             isCheated: !!r.isCheated,
@@ -1024,6 +1026,8 @@ async function _flushPendingRecordsInner(queue, options) {
         window.isRemedialSession = false;
         remedialSourceRecord = null;
         window.remedialSourceRecord = null;
+        window.__remedialConfirmed = false;
+        window.__pendingRemedialRec = null;
         window.isQuizFinishing = false;
         const remInd = document.getElementById('quiz-remedial-indicator');
         if (remInd) remInd.style.display = 'none';
