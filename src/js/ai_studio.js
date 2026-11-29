@@ -139,13 +139,13 @@ async function initModulesCatalog() {
             existingFilterVals.every((val, idx) => val === targetFilterVals[idx]);
 
         if (!isFilterIdentical) {
-            let opts = '<option value="all">📊 Komparasi 2 Modul (Lengkap)</option>';
+            let opts = '<option value="all">📊 Komparasi Semua Modul (4 PH + Tryout)</option>';
             mergedModules.forEach(m => {
                 opts += `<option value="${m.id}">${m.icon || '📚'} ${m.title}</option>`;
             });
             filterSelect.innerHTML = opts;
         }
-        const currentDashFilter = localStorage.getItem('quizmaster_dashboard_module_filter') || 'modul_jaringan_keamanan';
+        const currentDashFilter = localStorage.getItem('quizmaster_dashboard_module_filter') || 'all';
         if (filterSelect.value !== currentDashFilter) {
             filterSelect.value = currentDashFilter;
         }

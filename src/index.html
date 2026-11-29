@@ -426,7 +426,8 @@
                     </label>
                     <select id="wa-remind-module" class="form-select-modern" onchange="updateWaReminderPreview()"
                         style="width: 100%; font-size: 0.85rem; padding: 8px 12px;">
-                        <option value="all">Semua Modul Aktif</option>
+                        <option value="all">Semua Modul Aktif (4 PH + TO)</option>
+                        <option value="modul_tryout_terpadu">🎯 Tryout Terpadu 60 Soal (6 Materi)</option>
                         <option value="modul_jaringan_keamanan">Keamanan Jaringan &amp; Infrastruktur</option>
                         <option value="modul_detektif_fakta">Detektif Fakta &amp; Validitas Data</option>
                         <option value="modul_hki_profesi_budaya">Teknologi, Budaya, Profesi &amp; HKI</option>
@@ -2281,18 +2282,18 @@
                                     🔒 Terapkan Hanya Modul Ini untuk Siswa
                                 </button>
                                 <div class="active-module-indicator-text" id="active-module-indicator-text">
-                                    Menampilkan: 📊 <strong>Komparasi Semua Modul (seluruh nilai kuis)</strong>
+                                    Menampilkan: 📊 <strong>Komparasi Semua Modul (4 PH + Tryout Terpadu)</strong>
                                 </div>
                             </div>
                         </div>
                         <div class="module-filter-buttons">
                             <button type="button" class="module-seg-btn active" id="btn-mod-filter-all"
                                 onclick="selectModuleSegment('all')"
-                                title="Tampilkan semua nilai kuis siswa secara berdampingan">
+                                title="Tampilkan seluruh nilai 4 Penilaian Harian + Tryout Terpadu secara berdampingan">
                                 <span class="seg-icon">📊</span>
                                 <div class="seg-info">
-                                    <span class="seg-title">Komparasi Semua Modul</span>
-                                    <span class="seg-desc">Tampilkan seluruh nilai kuis berdampingan</span>
+                                    <span class="seg-title">Komparasi Semua Modul (4 PH + TO)</span>
+                                    <span class="seg-desc">Tampilkan 4 Penilaian Harian &amp; Tryout sekaligus</span>
                                 </div>
                                 <span class="seg-badge" id="badge-cnt-all-mod">300 Data</span>
                             </button>
@@ -2345,8 +2346,8 @@
                             <option value="time_asc">⏳ Waktu (Terlama ➔ Terbaru)</option>
                         </select>
                         <select id="filter-module" onchange="selectModuleSegment(this.value)" class="form-select"
-                            style="max-width: 260px; font-size: 0.85rem;">
-                            <option value="all">📊 KOMPARASI SEMUA MODUL (SEMUA NILAI)</option>
+                            style="max-width: 280px; font-size: 0.85rem;">
+                            <option value="all">📊 Komparasi Semua Modul (4 PH + Tryout)</option>
                             <option value="modul_tryout_terpadu">🎯 Tryout Terpadu 60 Soal (6 Materi)</option>
                             <option value="modul_jaringan_keamanan">🛡️ Modul Keamanan Jaringan Saja</option>
                             <option value="modul_detektif_fakta">🕵️ Modul Detektif Fakta Saja</option>
@@ -2378,32 +2379,26 @@
                             </button>
                             <button type="button" class="status-tab-btn" id="tab-status-both"
                                 onclick="setRosterStatusFilter('both')"
-                                title="Siswa yang sudah menuntaskan Kuis 1 &amp; Kuis 2">
-                                <span>🟢 Sudah Keduanya</span>
+                                title="Siswa yang sudah menuntaskan seluruh 4 Penilaian Harian &amp; Tryout Terpadu">
+                                <span>🌟 Sudah Semua (4 PH + TO)</span>
                                 <span id="cnt-roster-both">(0)</span>
-                            </button>
-                            <button type="button" class="status-tab-btn" id="tab-status-only1"
-                                onclick="setRosterStatusFilter('only_fakta')"
-                                title="Siswa yang baru mengerjakan Kuis 1 (Detektif Fakta)">
-                                <span>🟡 Hanya Kuis 1</span>
-                                <span id="cnt-roster-only1">(0)</span>
-                            </button>
-                            <button type="button" class="status-tab-btn" id="tab-status-only2"
-                                onclick="setRosterStatusFilter('only_jaringan')"
-                                title="Siswa yang baru mengerjakan Kuis 2 (Keamanan Jaringan)">
-                                <span>🔵 Hanya Kuis 2</span>
-                                <span id="cnt-roster-only2">(0)</span>
                             </button>
                             <button type="button" class="status-tab-btn" id="tab-status-missing"
                                 onclick="setRosterStatusFilter('missing_one')"
-                                title="Siswa yang masih kurang 1 kuis (belum salah satunya)">
-                                <span>⚠️ Belum Salah Satunya</span>
+                                title="Siswa yang sudah mengerjakan sebagian tapi belum lengkap semua PH &amp; TO">
+                                <span>⚠️ Belum Lengkap (PH/TO)</span>
                                 <span id="cnt-roster-missing">(0)</span>
+                            </button>
+                            <button type="button" class="status-tab-btn" id="tab-status-no-tryout"
+                                onclick="setRosterStatusFilter('missing_tryout')"
+                                title="Siswa yang belum mengerjakan Tryout Terpadu 60 Soal">
+                                <span>🎯 Belum Tryout (TO)</span>
+                                <span id="cnt-roster-no-tryout">(0)</span>
                             </button>
                             <button type="button" class="status-tab-btn" id="tab-status-waiting-both"
                                 onclick="setRosterStatusFilter('waiting_both')"
-                                title="Siswa yang belum mengerjakan kedua kuis">
-                                <span>⏳ Belum Keduanya</span>
+                                title="Siswa yang belum mengerjakan satu pun dari 4 PH maupun TO">
+                                <span>⏳ Belum Semua</span>
                                 <span id="cnt-roster-waiting-both">(0)</span>
                             </button>
                         </div>

@@ -47,7 +47,7 @@ function setupSandbox(mockRecords = []) {
     const sandbox = {
         console,
         setTimeout: (fn) => fn(),
-        clearTimeout: () => {},
+        clearTimeout: () => { },
         window: {},
         document: {
             getElementById: (id) => {
@@ -60,15 +60,15 @@ function setupSandbox(mockRecords = []) {
                         style: {},
                         classList: {
                             _classes: new Set(),
-                            add: function(c) { this._classes.add(c); },
-                            remove: function(c) { this._classes.delete(c); },
-                            contains: function(c) { return this._classes.has(c); },
-                            toggle: function(c, force) { if (force !== undefined) { force ? this.add(c) : this.remove(c); } else { this.contains(c) ? this.remove(c) : this.add(c); } }
+                            add: function (c) { this._classes.add(c); },
+                            remove: function (c) { this._classes.delete(c); },
+                            contains: function (c) { return this._classes.has(c); },
+                            toggle: function (c, force) { if (force !== undefined) { force ? this.add(c) : this.remove(c); } else { this.contains(c) ? this.remove(c) : this.add(c); } }
                         },
                         querySelectorAll: () => [],
-                        addEventListener: () => {},
-                        appendChild: () => {},
-                        removeChild: () => {}
+                        addEventListener: () => { },
+                        appendChild: () => { },
+                        removeChild: () => { }
                     };
                 }
                 return sandbox._elements[id];
@@ -77,17 +77,17 @@ function setupSandbox(mockRecords = []) {
             createElement: (tag) => ({
                 tagName: tag,
                 style: {},
-                classList: { add: () => {}, remove: () => {} },
-                appendChild: () => {},
-                setAttribute: () => {}
+                classList: { add: () => { }, remove: () => { } },
+                appendChild: () => { },
+                setAttribute: () => { }
             }),
-            body: { appendChild: () => {}, removeChild: () => {} }
+            body: { appendChild: () => { }, removeChild: () => { } }
         },
         _elements: {},
         navigator: {
             clipboard: {
                 _lastCopied: '',
-                writeText: async function(txt) {
+                writeText: async function (txt) {
                     this._lastCopied = txt;
                     return Promise.resolve();
                 }
@@ -95,27 +95,27 @@ function setupSandbox(mockRecords = []) {
         },
         sessionStorage: {
             _store: {},
-            getItem: function(k) { return this._store[k] || null; },
-            setItem: function(k, v) { this._store[k] = String(v); },
-            removeItem: function(k) { delete this._store[k]; }
+            getItem: function (k) { return this._store[k] || null; },
+            setItem: function (k, v) { this._store[k] = String(v); },
+            removeItem: function (k) { delete this._store[k]; }
         },
         localStorage: {
             _store: {
                 'quizmaster_records': JSON.stringify(mockRecords)
             },
-            getItem: function(k) { return this._store[k] || null; },
-            setItem: function(k, v) { this._store[k] = String(v); },
-            removeItem: function(k) { delete this._store[k]; }
+            getItem: function (k) { return this._store[k] || null; },
+            setItem: function (k, v) { this._store[k] = String(v); },
+            removeItem: function (k) { delete this._store[k]; }
         },
         showToast: (msg, icon) => { sandbox._lastToast = { msg, icon }; },
-        sfxClick: () => {},
+        sfxClick: () => { },
         open: (url, target) => { sandbox._lastOpenedUrl = url; sandbox._lastOpenedTarget = target; }
     };
     sandbox.window = sandbox;
     sandbox.window.open = sandbox.open;
     sandbox.window.navigator = sandbox.navigator;
-    sandbox.window.addEventListener = () => {};
-    sandbox.window.removeEventListener = () => {};
+    sandbox.window.addEventListener = () => { };
+    sandbox.window.removeEventListener = () => { };
     sandbox.STORAGE_KEY = 'quizmaster_records';
     sandbox.window.STORAGE_KEY = 'quizmaster_records';
     sandbox.localStorage._store['quizmaster_official_pdf_sync_ver'] = '20261028_official_jki_v5';

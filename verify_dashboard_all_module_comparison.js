@@ -21,3 +21,18 @@ assert(root.includes('if (currentSignature !== nextSignature)'), 'select DOM is 
 assert(root.includes(".sort((a, b) => a.label.localeCompare(b.label, 'id'))"), 'dynamic module options have deterministic alphabetical order');
 assert(root.includes('filterModule = filterModuleEl.value || window.currentDashboardModuleFilter || \'all\';'), 'first render uses restored filter after options are installed');
 console.log('PASS: module dropdown options remain stable across renders and async completion.');
+
+// Regression: ai_studio.js must never revert filter-module option "all" back to "Komparasi 2 Modul",
+// and status tabs + completion badges must cover all 4 PH + Tryout Terpadu including Belum Tryout filter.
+const aiStudio = fs.readFileSync('js/ai_studio.js', 'utf8');
+const aiStudioMirror = fs.readFileSync('src/js/ai_studio.js', 'utf8');
+const guruHtml = fs.readFileSync('kuis_interaktif_dasbor_guru.html', 'utf8');
+assert.strictEqual(aiStudio, aiStudioMirror, 'ai_studio JS mirrors must match');
+assert(!aiStudio.includes('Komparasi 2 Modul'), 'ai_studio.js must NOT overwrite dropdown with stale "Komparasi 2 Modul" label');
+assert(aiStudio.includes('Komparasi Semua Modul'), 'ai_studio.js must label option "all" as Komparasi Semua Modul');
+assert(!guruHtml.includes('Komparasi 2 Modul'), 'kuis_interaktif_dasbor_guru.html must not contain stale "Komparasi 2 Modul"');
+assert(html.includes('id="tab-status-no-tryout"'), 'index.html must provide Belum Tryout (TO) quick filter tab');
+assert(guruHtml.includes('id="tab-status-no-tryout"'), 'kuis_interaktif_dasbor_guru.html must provide Belum Tryout (TO) quick filter tab');
+assert(root.includes("currentRosterStatusFilter === 'missing_tryout'"), 'dashboard.js must filter !item.hasTryout for missing_tryout tab');
+assert(root.includes('doneModCount === 5') || root.includes('completedModulesCount === 5'), 'dashboard.js must count completion across all 5 modules (4 PH + TO)');
+console.log('PASS: all 4 PH + TO comparison labels, ai_studio dropdown preservation, and 5-module/TO status filters verified.');

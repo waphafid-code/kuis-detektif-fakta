@@ -3584,7 +3584,7 @@ function selectModuleSegment(moduleId, syncToStudents = false) {
         } else if (moduleId === 'modul_etika_privasi_keamanan') {
             indText.innerHTML = 'Menampilkan: 🔐 <strong>Etika, Privasi & Keamanan Digital</strong>';
         } else {
-            indText.innerHTML = 'Menampilkan: 📊 <strong>Komparasi Semua Modul & Tryout (Lengkap)</strong>';
+            indText.innerHTML = 'Menampilkan: 📊 <strong>Komparasi Semua Modul (4 PH + Tryout Terpadu)</strong>';
         }
     }
 
@@ -3608,6 +3608,7 @@ function setRosterStatusFilter(filterKey) {
         'only_fakta': 'tab-status-only1',
         'only_jaringan': 'tab-status-only2',
         'missing_one': 'tab-status-missing',
+        'missing_tryout': 'tab-status-no-tryout',
         'waiting_both': 'tab-status-waiting-both',
         'submitted': 'tab-status-submitted',
         'waiting': 'tab-status-waiting'
@@ -3638,7 +3639,9 @@ function toggleSort(col) {
 function remindStudent(name, cls, missingType = 'both') {
     sfxClick();
     let text = '';
-    if (missingType === 'only_jaringan') {
+    if (missingType === 'tryout') {
+        text = `Pemberitahuan Tryout Informatika SMAN 4 Padang:\nHalo ${name} (${cls}), Anda tercatat belum menyelesaikan Tryout Terpadu 60 Soal (6 Materi). Silakan segera membuka platform kuis dan menyelesaikan Tryout sebelum batas waktu berakhir. Terima kasih. (Guru Pengampu: Muhammad Hafidh Putra Roshadi, S.Pd.)`;
+    } else if (missingType === 'only_jaringan') {
         text = `Pemberitahuan Kuis Informatika SMAN 4 Padang:\nHalo ${name} (${cls}), Anda tercatat belum menyelesaikan Penilaian Harian Keamanan Jaringan. Silakan segera membuka platform kuis dan menyelesaikan evaluasi sebelum batas waktu berakhir. Terima kasih. (Guru Pengampu: Muhammad Hafidh Putra Roshadi, S.Pd.)`;
     } else if (missingType === 'only_fakta') {
         text = `Pemberitahuan Kuis Informatika SMAN 4 Padang:\nHalo ${name} (${cls}), Anda tercatat belum menyelesaikan Kuis Detektif Fakta. Silakan segera membuka platform kuis dan menyelesaikan evaluasi sebelum batas waktu berakhir. Terima kasih. (Guru Pengampu: Muhammad Hafidh Putra Roshadi, S.Pd.)`;
@@ -4135,7 +4138,7 @@ function renderDashboard() {
     if (filterModuleEl && !window._dashModuleOptionsInitStarted) {
         window._dashModuleOptionsInitStarted = true;
         const coreOptions = [
-            { id: 'all', label: '📊 KOMPARASI SEMUA MODUL (SEMUA NILAI)' },
+            { id: 'all', label: '📊 Komparasi Semua Modul (4 PH + Tryout)' },
             { id: 'modul_tryout_terpadu', label: '🎯 Tryout Terpadu Informatika Kelas X (6 Materi)' },
             { id: 'modul_jaringan_keamanan', label: '🛡️ Penilaian Harian: Infrastruktur Jaringan & Keamanan Digital' },
             { id: 'modul_detektif_fakta', label: '🕵️ Misi Detektif Fakta: Uji Validitas Data' },
@@ -4217,7 +4220,7 @@ function renderDashboard() {
         } else if (filterModule !== 'all') {
             indText.innerHTML = `Menampilkan: 📚 <strong>${escapeHtml(filterModule)} Saja</strong>`;
         } else {
-            indText.innerHTML = 'Menampilkan: 📊 <strong>Komparasi Semua Modul (seluruh nilai kuis)</strong>';
+            indText.innerHTML = 'Menampilkan: 📊 <strong>Komparasi Semua Modul (4 PH + Tryout Terpadu)</strong>';
         }
     }
 
@@ -4564,13 +4567,15 @@ function renderDashboard() {
         });
     }
 
-    // 2. Hitung Agregasi Metrik Status Pengerjaan
+    // 2. Hitung Agregasi Metrik Status Pengerjaan (4 Penilaian Harian + Tryout Terpadu)
+    const countDoneMods = (s) => [s.hasFakta, s.hasJaringan, s.hasPanduan, s.hasPrivasi, s.hasTryout].filter(Boolean).length;
     const totalEnrolled = rosterStudentItems.length;
-    const countBoth = rosterStudentItems.filter(s => s.completionStatus === 'both').length;
+    const countAllDone = rosterStudentItems.filter(s => countDoneMods(s) === 5).length;
     const countOnlyFakta = rosterStudentItems.filter(s => s.completionStatus === 'only_fakta').length;
     const countOnlyJaringan = rosterStudentItems.filter(s => s.completionStatus === 'only_jaringan').length;
-    const countMissingOne = rosterStudentItems.filter(s => s.completionStatus === 'only_fakta' || s.completionStatus === 'only_jaringan').length;
-    const countWaitingBoth = rosterStudentItems.filter(s => s.completionStatus === 'none').length;
+    const countMissingOne = rosterStudentItems.filter(s => { const c = countDoneMods(s); return c > 0 && c < 5; }).length;
+    const countNoTryout = rosterStudentItems.filter(s => !s.hasTryout).length;
+    const countWaitingBoth = rosterStudentItems.filter(s => countDoneMods(s) === 0).length;
 
     const submittedItems = rosterStudentItems.filter(item => item.hasSubmitted);
     const waitingItems = rosterStudentItems.filter(item => !item.hasSubmitted);
@@ -4592,15 +4597,17 @@ function renderDashboard() {
     const cntOnly1 = document.getElementById('cnt-roster-only1');
     const cntOnly2 = document.getElementById('cnt-roster-only2');
     const cntMissing = document.getElementById('cnt-roster-missing');
+    const cntNoTryout = document.getElementById('cnt-roster-no-tryout');
     const cntWaitingBoth = document.getElementById('cnt-roster-waiting-both');
     const cntDone = document.getElementById('cnt-roster-done');
     const cntWaiting = document.getElementById('cnt-roster-waiting');
 
     if (cntAll) cntAll.textContent = `(${totalEnrolled})`;
-    if (cntBoth) cntBoth.textContent = `(${countBoth})`;
+    if (cntBoth) cntBoth.textContent = `(${countAllDone})`;
     if (cntOnly1) cntOnly1.textContent = `(${countOnlyFakta})`;
     if (cntOnly2) cntOnly2.textContent = `(${countOnlyJaringan})`;
     if (cntMissing) cntMissing.textContent = `(${countMissingOne})`;
+    if (cntNoTryout) cntNoTryout.textContent = `(${countNoTryout})`;
     if (cntWaitingBoth) cntWaitingBoth.textContent = `(${countWaitingBoth})`;
     if (cntDone) cntDone.textContent = `(${doneCount})`;
     if (cntWaiting) cntWaiting.textContent = `(${waitingCount})`;
@@ -4690,15 +4697,17 @@ function renderDashboard() {
     // 4. Filter Siswa Sesuai Tab Status & Pencarian Nama
     let displayList = rosterStudentItems;
     if (currentRosterStatusFilter === 'both') {
-        displayList = displayList.filter(item => item.completionStatus === 'both');
+        displayList = displayList.filter(item => countDoneMods(item) === 5);
     } else if (currentRosterStatusFilter === 'only_fakta') {
         displayList = displayList.filter(item => item.completionStatus === 'only_fakta');
     } else if (currentRosterStatusFilter === 'only_jaringan') {
         displayList = displayList.filter(item => item.completionStatus === 'only_jaringan');
     } else if (currentRosterStatusFilter === 'missing_one') {
-        displayList = displayList.filter(item => item.completionStatus === 'only_fakta' || item.completionStatus === 'only_jaringan');
+        displayList = displayList.filter(item => { const c = countDoneMods(item); return c > 0 && c < 5; });
+    } else if (currentRosterStatusFilter === 'missing_tryout') {
+        displayList = displayList.filter(item => !item.hasTryout);
     } else if (currentRosterStatusFilter === 'waiting_both') {
-        displayList = displayList.filter(item => item.completionStatus === 'none');
+        displayList = displayList.filter(item => countDoneMods(item) === 0);
     } else if (currentRosterStatusFilter === 'submitted') {
         displayList = displayList.filter(item => item.hasSubmitted);
     } else if (currentRosterStatusFilter === 'waiting') {
@@ -4868,11 +4877,11 @@ function renderDashboard() {
                     <th style="width: 45px;">No</th>
                     <th style="cursor: pointer;" onclick="toggleSort('name')" title="Klik untuk Urutkan Nama">Nama Siswa ⇅</th>
                     <th style="width: 80px;">Kelas</th>
-                    <th style="text-align: center; width: 145px;" title="Kuis 1: Detektif Fakta">🕵️ Kuis 1: Fakta</th>
-                    <th style="text-align: center; width: 145px;" title="Kuis 2: Keamanan Jaringan">🛡️ Kuis 2: Jaringan</th>
-                    <th style="text-align: center; width: 145px;" title="Panduan Generasi Digital (Teknologi Digital, Profesi, Budaya & HKI)">📘 Panduan Generasi Digital</th>
-                    <th style="text-align: center; width: 145px;" title="Privasi dan Keamanan Digital">🔐 Privasi & Keamanan</th>
-                    <th style="text-align: center; width: 165px;" title="Tryout Terpadu 60 Soal (6 Materi Sekaligus)">🎯 Tryout (6 Materi)</th>
+                    <th style="text-align: center; width: 135px;" title="PH 1: Misi Detektif Fakta">🕵️ PH 1: Fakta</th>
+                    <th style="text-align: center; width: 135px;" title="PH 2: Infrastruktur Jaringan & Keamanan Digital">🛡️ PH 2: Jaringan</th>
+                    <th style="text-align: center; width: 145px;" title="PH 3: Teknologi Digital, Profesi, Budaya & HKI">📘 Panduan Generasi Digital</th>
+                    <th style="text-align: center; width: 145px;" title="PH 4: Etika, Privasi dan Keamanan Digital">🔐 Privasi & Keamanan</th>
+                    <th style="text-align: center; width: 155px;" title="Tryout Terpadu 60 Soal (6 Materi Sekaligus)">🎯 Tryout (6 Materi)</th>
                     <th style="text-align: center; width: 90px; cursor: pointer;" onclick="toggleSort('score')" title="Urutkan Nilai Rata-Rata">Rata-Rata ⇅</th>
                     <th style="text-align: center; width: 140px;">Status Pengerjaan</th>
                     <th style="text-align: center; width: 165px;">Aksi</th>
@@ -5125,18 +5134,13 @@ function renderDashboard() {
                         tryoutHtml = `<span class="quiz-score-subpill waiting">⏳ Belum</span>`;
                     }
 
-                    // Badge Status Pengerjaan Lengkap
+                    // Badge Status Pengerjaan Lengkap (4 Penilaian Harian + Tryout Terpadu = 5 Modul)
+                    const doneModCount = [item.hasFakta, item.hasJaringan, item.hasPanduan, item.hasPrivasi, item.hasTryout].filter(Boolean).length;
                     let crossBadge = '';
-                    if (item.completionStatus === 'both' && item.hasTryout) {
-                        crossBadge = `<span class="badge-cross-both" title="Menyelesaikan Kuis 1, Kuis 2, dan Tryout 60 Soal">🌟 Tuntas (2 Kuis + TO)</span>`;
-                    } else if (item.completionStatus === 'both') {
-                        crossBadge = `<span class="badge-cross-both">🟢 Tuntas 2 Kuis</span>`;
-                    } else if (item.hasTryout) {
-                        crossBadge = `<span class="badge-cross-only1" style="background: rgba(99,102,241,0.18); border-color: rgba(99,102,241,0.4); color: #a5b4fc;" title="Sudah Menyelesaikan Tryout 60 Soal">🎯 Tryout Selesai</span>`;
-                    } else if (item.completionStatus === 'only_fakta') {
-                        crossBadge = `<span class="badge-cross-only1" title="Sudah Kuis 1, Belum Kuis 2">🟡 Hanya Kuis 1</span>`;
-                    } else if (item.completionStatus === 'only_jaringan') {
-                        crossBadge = `<span class="badge-cross-only2" title="Sudah Kuis 2, Belum Kuis 1">🔵 Hanya Kuis 2</span>`;
+                    if (doneModCount === 5) {
+                        crossBadge = `<span class="badge-cross-both" title="Menyelesaikan seluruh 4 Penilaian Harian &amp; Tryout 60 Soal">🌟 Tuntas (4 PH + TO)</span>`;
+                    } else if (doneModCount > 0) {
+                        crossBadge = `<span class="badge-cross-only1" title="${doneModCount} dari 5 modul (4 PH + TO) dikerjakan">${doneModCount}/5 Modul${item.hasTryout ? ' (✓ TO)' : ' (Belum TO)'}</span>`;
                     } else {
                         crossBadge = `<span class="badge-cross-none">⏳ Belum Ujian</span>`;
                     }
