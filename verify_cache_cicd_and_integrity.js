@@ -128,6 +128,7 @@ function createStorage() {
     assert.ok(audioCode.includes('syncLocalRecordsCache(merged, { resetDeltaCursor: true })'), 'restoreOfficialPdfRecords harus menyinkronkan cache RAM & IDB');
     assert.ok(fbCode.includes('syncLocalRecordsCache(saved)'), 'purgeStudentFromLocalStorage harus menyinkronkan cache RAM & IDB');
     assert.ok(fbCode.includes("k !== 'state_v1' && k !== '__SYSTEM_CONFIG__'"), 'deleteAllFirebaseRecords wajib menjaga konfigurasi guru state_v1');
+    assert.ok(fbCode.includes("const shallowRes = await fetch(`${dbUrl}/quiz_results.json?shallow=true`);"), 'deleteFirebaseRecord wajib mendukung scan shallow/chunked 50k+');
     assert.ok(storCode.includes('teacherConfigHash !== window._lastSbTeacherConfigHash'), 'saveCloudSharedState wajib membedakan perubahan config guru dari heartbeat');
 
     // Dashboard single-module support & colSpan=11

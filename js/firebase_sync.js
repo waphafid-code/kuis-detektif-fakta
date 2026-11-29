@@ -621,51 +621,87 @@ async function deleteFirebaseRecord(studentName, studentClass, moduleId) {
     const targetClass = studentClass ? String(studentClass).replace(/\s+/g, '').toUpperCase() : null;
 
     try {
-        const res = await fetch(`${dbUrl}/quiz_results.json`);
-        if (res.ok) {
-            const data = await res.json();
-            if (data && typeof data === 'object') {
-                for (const [key, r] of Object.entries(data)) {
-                    if (!r || typeof r !== 'object') continue;
-                    const rName = String(r.student_name || '').trim().toLowerCase();
-                    const rClass = String(r.student_class || '').replace(/\s+/g, '').toUpperCase();
+        const nameMatch = (rName) => (typeof isNameEquivalent === 'function')
+            ? isNameEquivalent(rName, targetName)
+            : (rName === targetName);
+        const classMatch = (rClass) => (typeof isClassEquivalent === 'function')
+            ? (!targetClass || targetClass === '-' || isClassEquivalent(rClass, targetClass))
+            : (!targetClass || targetClass === '-' || rClass === targetClass);
 
-                    let rModId = null;
-                    if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
-                        rModId = r.wrong_questions.moduleId;
+        const processChunk = async (data) => {
+            if (!data || typeof data !== 'object') return;
+            const deleteKeys = [];
+            for (const [key, r] of Object.entries(data)) {
+                if (!r || typeof r !== 'object') continue;
+                if (key === 'state_v1' || key.startsWith('del_') || String(r.student_class || '') === '__SYSTEM_CONFIG__') continue;
+                const rName = String(r.student_name || '').trim().toLowerCase();
+                const rClass = String(r.student_class || '').replace(/\s+/g, '').toUpperCase();
+                let rModId = null;
+                if (r.wrong_questions && typeof r.wrong_questions === 'object' && !Array.isArray(r.wrong_questions)) {
+                    rModId = r.wrong_questions.moduleId;
+                }
+                const itemMod = (typeof normalizeModuleId === 'function')
+                    ? normalizeModuleId(rModId || r.moduleId, r.id || key, r.quiz_date)
+                    : (rModId || r.moduleId || 'modul_detektif_fakta');
+                const modMatch = (!moduleId || moduleId === 'all' || itemMod === moduleId);
+                if (nameMatch(rName) && classMatch(rClass) && modMatch) {
+                    deleteKeys.push(key);
+                }
+            }
+            if (deleteKeys.length > 0) {
+                await Promise.all(deleteKeys.map(async (key) => {
+                    try {
+                        const delRes = await fetch(`${dbUrl}/quiz_results/${encodeURIComponent(key)}.json`, { method: 'DELETE' });
+                        if (delRes.ok) {
+                            deletedAny = true;
+                            console.log('🔥 [Firebase RTDB] Berhasil menghapus baris:', key);
+                        }
+                    } catch (e) {
+                        console.warn('Firebase RTDB delete error for key:', key, e);
                     }
-                    const itemMod = (typeof normalizeModuleId === 'function')
-                        ? normalizeModuleId(rModId || r.moduleId, r.id || key, r.quiz_date)
-                        : (rModId || r.moduleId || 'modul_detektif_fakta');
+                    const db = window.firestoreDb;
+                    if (db) {
+                        try { await db.collection(FIRESTORE_COLLECTION).doc(key).delete(); } catch (e) { }
+                    }
+                }));
+            }
+        };
 
-                    const nameMatch = (typeof isNameEquivalent === 'function')
-                        ? isNameEquivalent(rName, targetName)
-                        : (rName === targetName);
-                    const classMatch = (typeof isClassEquivalent === 'function')
-                        ? (!targetClass || targetClass === '-' || isClassEquivalent(rClass, targetClass))
-                        : (!targetClass || targetClass === '-' || rClass === targetClass);
-                    const modMatch = (!moduleId || moduleId === 'all' || itemMod === moduleId);
-
-                    if (nameMatch && classMatch && modMatch) {
+        const shallowRes = await fetch(`${dbUrl}/quiz_results.json?shallow=true`);
+        if (shallowRes.ok) {
+            const shallowMap = await shallowRes.json();
+            const allKeys = (shallowMap && typeof shallowMap === 'object')
+                ? Object.keys(shallowMap).filter(k => k && k !== 'state_v1' && !k.startsWith('del_')).sort()
+                : [];
+            if (allKeys.length <= 2500) {
+                const res = await fetch(`${dbUrl}/quiz_results.json`);
+                if (res.ok) await processChunk(await res.json());
+            } else {
+                // Skala 50k+: cek kandidat kunci nama siswa dahulu secara O(1), lalu stream chunk 1500 kunci bila perlu
+                const nameTokens = targetName.split(/\s+/).filter(t => t.length >= 3);
+                const candidateKeys = nameTokens.length > 0
+                    ? allKeys.filter(k => nameTokens.every(tok => k.toLowerCase().includes(tok)))
+                    : [];
+                if (candidateKeys.length > 0 && candidateKeys.length <= 50) {
+                    const candEntries = await Promise.all(candidateKeys.map(async (ck) => {
                         try {
-                            const delRes = await fetch(`${dbUrl}/quiz_results/${encodeURIComponent(key)}.json`, {
-                                method: 'DELETE'
-                            });
-                            if (delRes.ok) {
-                                deletedAny = true;
-                                console.log('🔥 [Firebase RTDB] Berhasil menghapus baris:', key);
-                            }
-                        } catch (e) {
-                            console.warn('Firebase RTDB delete error for key:', key, e);
-                        }
-
-                        // Hapus juga di Cloud Firestore jika aktif
-                        const db = window.firestoreDb;
-                        if (db) {
-                            try {
-                                await db.collection(FIRESTORE_COLLECTION).doc(key).delete();
-                            } catch (e) { }
-                        }
+                            const r = await fetch(`${dbUrl}/quiz_results/${encodeURIComponent(ck)}.json`);
+                            return r.ok ? [ck, await r.json()] : null;
+                        } catch (e) { return null; }
+                    }));
+                    const candMap = {};
+                    candEntries.forEach(pair => { if (pair && pair[1]) candMap[pair[0]] = pair[1]; });
+                    await processChunk(candMap);
+                }
+                if (!deletedAny) {
+                    const chunkSize = 1500;
+                    for (let i = 0; i < allKeys.length; i += chunkSize) {
+                        const startKey = allKeys[i];
+                        const endKey = allKeys[Math.min(i + chunkSize - 1, allKeys.length - 1)];
+                        try {
+                            const cRes = await fetch(`${dbUrl}/quiz_results.json?orderBy=%22$key%22&startAt=${encodeURIComponent(JSON.stringify(startKey))}&endAt=${encodeURIComponent(JSON.stringify(endKey))}`);
+                            if (cRes.ok) await processChunk(await cRes.json());
+                        } catch (e) { }
                     }
                 }
             }
