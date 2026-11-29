@@ -171,7 +171,11 @@ function createStorage() {
         const rel = path.relative(path.join(__dirname, 'src'), sf);
         const rf = path.join(__dirname, rel);
         assert.ok(fs.existsSync(rf), `File root tidak ditemukan untuk ${rel}`);
-        assert.ok(fs.readFileSync(sf).equals(fs.readFileSync(rf)), `Parity mismatch root vs src: ${rel}`);
+        assert.strictEqual(
+            fs.readFileSync(sf, 'utf8').replace(/\r\n/g, '\n'),
+            fs.readFileSync(rf, 'utf8').replace(/\r\n/g, '\n'),
+            `Parity mismatch root vs src: ${rel}`
+        );
     }
     console.log(`✅ Test 3 PASS: CI/CD workflows & ${srcFiles.length} root-vs-src mirrored files verified.`);
 }

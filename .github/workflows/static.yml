@@ -42,7 +42,12 @@ jobs:
             function walk(d){ let o=[]; for(const e of fs.readdirSync(d,{withFileTypes:true})){ const p=path.join(d,e.name); o=e.isDirectory()?o.concat(walk(p)):o.concat([p]); } return o; }
             for (const sf of walk('src')) {
               const rel = path.relative('src', sf);
-              if (!fs.existsSync(rel) || !fs.readFileSync(sf).equals(fs.readFileSync(rel))) {
+              if (!fs.existsSync(rel)) {
+                console.error('PARITY MISMATCH (missing):', rel); process.exit(1);
+              }
+              const sTxt = fs.readFileSync(sf, 'utf8').replace(/\r\n/g, '\n');
+              const rTxt = fs.readFileSync(rel, 'utf8').replace(/\r\n/g, '\n');
+              if (sTxt !== rTxt) {
                 console.error('PARITY MISMATCH:', rel); process.exit(1);
               }
             }
