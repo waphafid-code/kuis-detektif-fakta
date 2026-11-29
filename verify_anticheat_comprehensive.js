@@ -544,4 +544,93 @@ test('Already-submitted modal displays module title and preserves student name w
     assert(!qeCode.includes('if (pDesc && blockMessage) pDesc.textContent = blockMessage;'), 'quiz_engine.js must NOT wipe #dup-student-name via pDesc.textContent');
 });
 
+test('Custom cheat tolerance Terapkan button & -1 disable survive UI sync, HTML parity, and storage config hash', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const guruHtml = fs.readFileSync(path.join(__dirname, 'kuis_interaktif_dasbor_guru.html'), 'utf8');
+    const storageCode = fs.readFileSync(path.join(__dirname, 'js', 'storage.js'), 'utf8');
+    const dashCode = fs.readFileSync(path.join(__dirname, 'js', 'dashboard.js'), 'utf8');
+    const rosterCode = fs.readFileSync(path.join(__dirname, 'js', 'student_roster.js'), 'utf8');
+
+    for (const [label, doc] of [['index.html', html], ['kuis_interaktif_dasbor_guru.html', guruHtml]]) {
+        assert(doc.includes('id="setting-cheat-tolerance"'), `${label} must include #setting-cheat-tolerance`);
+        assert(doc.includes('value="-1"'), `${label} must include disable (-1) option`);
+        assert(doc.includes('id="btn-apply-cheat-tolerance"'), `${label} must include explicit clickable #btn-apply-cheat-tolerance`);
+        assert(doc.includes('min="-1"'), `${label} #input-custom-cheat-tolerance must allow -1`);
+    }
+    assert(storageCode.includes('mergedState.cheatToleranceLimit ?? null'), 'storage.js teacherConfigHash must track cheatToleranceLimit');
+
+    // Simulate dashboard UI DOM where user picks custom, types 12, background initCheatToleranceSettingUi() fires, then user clicks Terapkan
+    const store = { 'quizmaster_cheat_tolerance_limit': '3' };
+    const createdOpts = [];
+    const inpEl = { id: 'input-custom-cheat-tolerance', value: '3', focus() { sb.document.activeElement = inpEl; } };
+    const savedMsg = { style: { display: 'none' } };
+    const selEl = {
+        id: 'setting-cheat-tolerance',
+        value: '3',
+        options: [
+            { value: '-1', textContent: 'Nonaktif' },
+            { value: '0', textContent: '0' },
+            { value: '3', textContent: '3' },
+            { value: 'custom', textContent: 'Kustom' }
+        ],
+        querySelector(q) {
+            if (q === '#opt-custom-cheat-tol') return createdOpts[0] || null;
+            if (q === 'option[value="custom"]') return selEl.options.find(o => o.value === 'custom') || null;
+            return null;
+        },
+        insertBefore(el, before) {
+            if (!createdOpts.includes(el)) createdOpts.push(el);
+            const idx = selEl.options.indexOf(before);
+            if (idx >= 0) selEl.options.splice(idx, 0, el);
+            else selEl.options.push(el);
+        },
+        appendChild(el) { if (!createdOpts.includes(el)) createdOpts.push(el); selEl.options.push(el); }
+    };
+    const cloudPosts = [];
+    const toasts = [];
+    const sb = {
+        console: { log() {}, warn() {}, error() {} },
+        localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+        sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+        document: {
+            activeElement: null,
+            getElementById: id => id === 'setting-cheat-tolerance' ? selEl : (id === 'input-custom-cheat-tolerance' ? inpEl : (id === 'cheat-tolerance-saved-msg' ? savedMsg : null)),
+            createElement: () => ({ id: '', value: '', textContent: '', remove() { const idx = selEl.options.indexOf(this); if (idx >= 0) selEl.options.splice(idx, 1); createdOpts.length = 0; } }),
+            addEventListener() {}, querySelectorAll: () => []
+        },
+        navigator: {},
+        setTimeout: () => 0, clearTimeout() {}, addEventListener() {},
+        saveCloudSharedState: (p) => cloudPosts.push(p),
+        showToast: (msg) => toasts.push(msg),
+        sfxCorrect: () => {}
+    };
+    sb.window = sb;
+    vm.createContext(sb);
+    vm.runInContext(rosterCode, sb);
+    vm.runInContext(dashCode, sb);
+
+    sb.initCheatToleranceSettingUi();
+    // User switches dropdown to custom and starts typing "12"
+    selEl.value = 'custom';
+    sb.saveCheatToleranceSetting();
+    inpEl.value = '12';
+    // Background renderDashboard() calls initCheatToleranceSettingUi() — must NOT clobber user's "12" or "custom" selection!
+    sb.initCheatToleranceSettingUi();
+    assert.strictEqual(inpEl.value, '12', 'Background UI sync must NOT overwrite custom input while user is editing');
+    assert.strictEqual(selEl.value, 'custom', 'Background UI sync must preserve custom dropdown mode until Terapkan is clicked');
+
+    // User clicks Terapkan -> applyCustomCheatTolerance()
+    sb.applyCustomCheatTolerance();
+    assert.strictEqual(store['quizmaster_cheat_tolerance_limit'], '12', 'Terapkan must save custom value 12');
+    assert.strictEqual(selEl.value, '12', 'Select must show committed custom option 12 after Terapkan');
+    assert.strictEqual(cloudPosts[cloudPosts.length - 1].cheatToleranceLimit, 12, 'Cloud state must receive custom limit 12');
+
+    // User types -1 and clicks Terapkan -> disables anti-cheat completely
+    inpEl.value = '-1';
+    sb.applyCustomCheatTolerance();
+    assert.strictEqual(store['quizmaster_cheat_tolerance_limit'], '-1', 'Terapkan must allow -1 to disable cheat tolerance');
+    assert.strictEqual(selEl.value, '-1', 'Select must snap to -1 (Nonaktif) after applying -1');
+    assert.strictEqual(cloudPosts[cloudPosts.length - 1].cheatToleranceLimit, -1, 'Cloud state must receive -1');
+});
+
 runQueuedTests();

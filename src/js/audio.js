@@ -1357,7 +1357,7 @@ function applyCloudSharedStateToLocal(state) {
             const rawTol = state.cheatToleranceLimit;
             const tol = (rawTol === -1 || rawTol === '-1' || String(rawTol).trim().toLowerCase() === 'off')
                 ? -1
-                : Math.max(0, Math.min(50, parseInt(rawTol, 10) || 0));
+                : Math.max(0, Math.min(100, parseInt(rawTol, 10) || 0));
             localStorage.setItem('quizmaster_cheat_tolerance_limit', String(tol));
             if (typeof syncCheatToleranceUi === 'function') syncCheatToleranceUi(tol);
         }

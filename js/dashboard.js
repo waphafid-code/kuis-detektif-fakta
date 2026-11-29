@@ -2024,9 +2024,9 @@ window.initActiveExamModuleUi = initActiveExamModuleUi;
 const CHEAT_TOLERANCE_KEY = 'quizmaster_cheat_tolerance_limit';
 
 function _normalizeCheatToleranceVal(raw) {
-    if (raw === -1 || raw === '-1' || String(raw || '').trim().toLowerCase() === 'off') return -1;
+    if (raw === -1 || raw === '-1' || /^(off|nonaktif|mati)$/i.test(String(raw || '').trim())) return -1;
     const parsed = parseInt(raw, 10);
-    return Number.isFinite(parsed) ? Math.max(0, Math.min(50, parsed)) : 3;
+    return Number.isFinite(parsed) ? Math.max(0, Math.min(100, parsed)) : 3;
 }
 
 function loadCheatToleranceSetting() {
@@ -2040,12 +2040,18 @@ function loadCheatToleranceSetting() {
 }
 window.loadCheatToleranceSetting = loadCheatToleranceSetting;
 
-function syncCheatToleranceUi(limitVal) {
+function syncCheatToleranceUi(limitVal, forceSync = false) {
     const val = (limitVal !== undefined && limitVal !== null && limitVal !== '')
         ? _normalizeCheatToleranceVal(limitVal)
         : loadCheatToleranceSetting();
     const sel = document.getElementById('setting-cheat-tolerance');
     const inp = document.getElementById('input-custom-cheat-tolerance');
+    const isEditingCustom = !forceSync && (
+        (inp && typeof document !== 'undefined' && document.activeElement === inp) ||
+        (sel && sel.value === 'custom')
+    );
+    if (isEditingCustom) return;
+
     if (sel) {
         let optCustom = sel.querySelector('#opt-custom-cheat-tol');
         const hasPreset = Array.from(sel.options).some(o => o.id !== 'opt-custom-cheat-tol' && String(o.value) === String(val));
@@ -2065,14 +2071,14 @@ function syncCheatToleranceUi(limitVal) {
             sel.value = String(val);
         }
     }
-    if (inp) inp.value = (val === -1) ? '' : String(val);
+    if (inp) inp.value = (val === -1) ? '-1' : String(val);
 }
 window.syncCheatToleranceUi = syncCheatToleranceUi;
 
 function _commitCheatTolerance(val) {
     const clamped = _normalizeCheatToleranceVal(val);
     try { localStorage.setItem(CHEAT_TOLERANCE_KEY, String(clamped)); } catch (e) { }
-    syncCheatToleranceUi(clamped);
+    syncCheatToleranceUi(clamped, true);
     const msg = document.getElementById('cheat-tolerance-saved-msg');
     if (msg) {
         msg.style.display = 'inline';
@@ -2099,7 +2105,10 @@ function saveCheatToleranceSetting() {
     if (!sel) return;
     if (sel.value === 'custom') {
         const inp = document.getElementById('input-custom-cheat-tolerance');
-        if (inp) inp.focus();
+        if (inp) {
+            if (typeof inp.focus === 'function') inp.focus();
+            if (typeof inp.select === 'function') inp.select();
+        }
         return;
     }
     _commitCheatTolerance(sel.value);
@@ -2108,13 +2117,20 @@ window.saveCheatToleranceSetting = saveCheatToleranceSetting;
 
 function applyCustomCheatTolerance() {
     const inp = document.getElementById('input-custom-cheat-tolerance');
-    const raw = inp ? parseInt(inp.value, 10) : NaN;
-    if (!Number.isFinite(raw) || raw < 0 || raw > 50) {
-        if (typeof showToast === 'function') showToast('⚠️ Masukkan batas toleransi antara 0 sampai 50!', '⚠️');
-        if (inp) inp.focus();
+    const rawStr = inp ? String(inp.value || '').trim() : '';
+    if (!rawStr) {
+        if (typeof showToast === 'function') showToast('⚠️ Masukkan -1 (Nonaktif) atau angka batas pelanggaran 0 sampai 100!', '⚠️');
+        if (inp && typeof inp.focus === 'function') inp.focus();
         return;
     }
-    _commitCheatTolerance(raw);
+    const isOff = /^(off|nonaktif|mati)$/i.test(rawStr);
+    const parsed = isOff ? -1 : parseInt(rawStr, 10);
+    if (!Number.isFinite(parsed) || parsed < -1 || parsed > 100) {
+        if (typeof showToast === 'function') showToast('⚠️ Masukkan -1 (Nonaktif) atau angka batas toleransi antara 0 sampai 100!', '⚠️');
+        if (inp && typeof inp.focus === 'function') inp.focus();
+        return;
+    }
+    _commitCheatTolerance(parsed);
 }
 window.applyCustomCheatTolerance = applyCustomCheatTolerance;
 

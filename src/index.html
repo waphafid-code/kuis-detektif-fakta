@@ -1914,11 +1914,12 @@
                                 </select>
                                 <div id="custom-cheat-tolerance-box"
                                     style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px;">
-                                    <input type="number" id="input-custom-cheat-tolerance" min="0" max="50"
-                                        placeholder="Batas (0-50)" class="form-input"
-                                        style="width: 105px; padding: 5px 8px; font-size: 0.8rem;">
-                                    <button type="button" class="btn btn-primary" onclick="applyCustomCheatTolerance()"
-                                        style="padding: 5px 12px; font-size: 0.76rem; font-weight: 700;">Terapkan</button>
+                                    <input type="number" id="input-custom-cheat-tolerance" min="-1" max="100"
+                                        placeholder="-1=Off, 0-100" class="form-input"
+                                        onkeydown="if(event.key==='Enter'){event.preventDefault();applyCustomCheatTolerance();}"
+                                        style="width: 118px; padding: 6px 10px; font-size: 0.8rem;">
+                                    <button type="button" id="btn-apply-cheat-tolerance" class="btn btn-primary" onclick="applyCustomCheatTolerance()"
+                                        style="padding: 6px 14px; min-height: 36px; font-size: 0.78rem; font-weight: 700; position: relative; z-index: 2; cursor: pointer;">Terapkan</button>
                                 </div>
                                 <span class="setting-saved" id="cheat-tolerance-saved-msg"
                                     style="display:none; color:var(--success); font-weight:700; font-size:0.8rem;">✅

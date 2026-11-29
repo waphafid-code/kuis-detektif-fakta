@@ -1259,7 +1259,7 @@ function getCheatToleranceLimit() {
             if (raw !== null && raw !== '') {
                 if (raw === '-1' || String(raw).trim().toLowerCase() === 'off') return -1;
                 const n = parseInt(raw, 10);
-                if (Number.isFinite(n)) return n < 0 ? -1 : Math.min(50, n);
+                if (Number.isFinite(n)) return n < 0 ? -1 : Math.min(100, n);
             }
         }
     } catch (e) { }

@@ -448,7 +448,7 @@ async function saveCloudSharedState(partialState) {
             t: mergedState.timerSeconds || null,
             m: mergedState.activeExamModuleMode || null,
             v: mergedState.visibleExamModules || null,
-            c: mergedState.cheatMaxTolerance ?? null,
+            c: mergedState.cheatToleranceLimit ?? null,
             em: mergedState.examTokenMode || null,
             ec: mergedState.examTokenCode || null,
             ap: mergedState.teacherApprovals || null

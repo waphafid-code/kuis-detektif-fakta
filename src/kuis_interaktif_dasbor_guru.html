@@ -1450,6 +1450,24 @@
                     </div>
 
                     <div class="setting-row">
+                        <label for="setting-cheat-tolerance" style="font-weight: 700; font-size: 0.88rem; color: var(--text);">🚨 Batas Toleransi Anti-Cheat:</label>
+                        <select id="setting-cheat-tolerance" onchange="saveCheatToleranceSetting()" class="form-select-modern" style="font-size: 0.85rem;">
+                            <option value="-1">🔓 Nonaktif / Bebas (Tidak Kunci &amp; Tidak Diskualifikasi)</option>
+                            <option value="0">🔒 0 (Ketat Penuh: Pelanggaran Ke-1 Langsung Kunci)</option>
+                            <option value="1">1 Kali (Pelanggaran Ke-1 Mengunci Sesi)</option>
+                            <option value="2">2 Kali (Toleransi 1x, Ke-2 Kunci)</option>
+                            <option value="3" selected>3 Kali (Default: Toleransi 2x, Ke-3 Kunci)</option>
+                            <option value="5">5 Kali (Longgar: Ke-5 Kunci)</option>
+                            <option value="custom">✏️ Kustom Angka Toleransi...</option>
+                        </select>
+                        <div id="custom-cheat-tolerance-box" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px;">
+                            <input type="number" id="input-custom-cheat-tolerance" min="-1" max="100" placeholder="-1=Off, 0-100" class="form-input" onkeydown="if(event.key==='Enter'){event.preventDefault();applyCustomCheatTolerance();}" style="width: 118px; padding: 6px 10px; font-size: 0.8rem;">
+                            <button type="button" id="btn-apply-cheat-tolerance" class="btn btn-primary" onclick="applyCustomCheatTolerance()" style="padding: 6px 14px; min-height: 36px; font-size: 0.78rem; font-weight: 700; position: relative; z-index: 2; cursor: pointer;">Terapkan</button>
+                        </div>
+                        <span class="setting-saved" id="cheat-tolerance-saved-msg" style="display:none; color:var(--success); font-weight:700; font-size:0.8rem;">✅ Tersimpan!</span>
+                    </div>
+
+                    <div class="setting-row">
                         <label for="setting-submission-policy" style="font-weight: 700; font-size: 0.88rem; color: var(--text);">🔄 Batas Respon Siswa:</label>
                         <select id="setting-submission-policy" onchange="saveSubmissionPolicySetting()" class="form-select-modern" style="font-size: 0.85rem;">
                             <option value="single_only" selected>1️⃣ Hanya 1 Kali (Tolak Pengiriman Ganda)</option>
