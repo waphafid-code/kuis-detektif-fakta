@@ -5953,6 +5953,34 @@ function exportTeacherPDF() {
     }
 }
 
+function resolveCloudDeliveryStatusLabel(proofId) {
+    const stCloud = (typeof window !== 'undefined' && window.lastCloudDeliveryStatus && window.lastCloudDeliveryStatus.proofId === proofId)
+        ? window.lastCloudDeliveryStatus
+        : null;
+    const isOutboxPending = (typeof getPendingRecords === 'function')
+        ? (getPendingRecords() || []).some(it => it && it.record && it.record.submissionProofId === proofId)
+        : false;
+    if (stCloud && stCloud.savedToFirebase && stCloud.savedToSupabase && !isOutboxPending) {
+        return {
+            ok: true,
+            partial: false,
+            text: 'Terkirim Penuh ke Cloud Guru (Firebase & Supabase)'
+        };
+    }
+    if (stCloud && (stCloud.savedToFirebase || stCloud.savedToSupabase)) {
+        return {
+            ok: false,
+            partial: true,
+            text: 'Terkirim Parsial - Sinkronisasi Cloud Berjalan'
+        };
+    }
+    return {
+        ok: false,
+        partial: false,
+        text: 'BELUM TERKONFIRMASI SERVER (Jangan tutup tab hingga status HIJAU)'
+    };
+}
+
 function downloadFallbackHtmlProof(snap) {
     if (!snap || typeof document === 'undefined' || typeof Blob === 'undefined') return false;
     try {
@@ -5961,8 +5989,11 @@ function downloadFallbackHtmlProof(snap) {
         const safeClass = String(snap.cls || 'XE').replace(/\s+/g, '_');
         const safeName = String(snap.name || 'Siswa').replace(/\s+/g, '_');
         const statusText = snap.isPassed ? `LULUS (KKM >= ${snap.kkm})` : `PERLU REMEDIAL (KKM ${snap.kkm})`;
+        const cloudInfo = resolveCloudDeliveryStatusLabel(snap.proofId);
+        const cloudBg = cloudInfo.ok ? '#ecfdf5' : (cloudInfo.partial ? '#fffbeb' : '#fef2f2');
+        const cloudColor = cloudInfo.ok ? '#047857' : (cloudInfo.partial ? '#b45309' : '#b91c1c');
         const nowStr = new Date().toLocaleString('id-ID');
-        const htmlDoc = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Bukti Nilai - ${esc(snap.moduleTitle)} - ${esc(snap.name)}</title><style>body{font-family:Arial,sans-serif;background:#f8fafc;color:#0f172a;padding:24px;max-width:720px;margin:auto} .card{background:#fff;border:2px solid #cbd5e1;border-radius:16px;padding:24px} .hdr{background:#0f172a;color:#22d3ee;padding:16px;border-radius:12px;margin-bottom:18px} .score{font-size:42px;font-weight:900;color:${snap.isPassed ? '#059669' : '#dc2626'}} .mod{font-size:18px;font-weight:900;color:#1e293b;margin:6px 0} table{width:100%;border-collapse:collapse;margin-top:14px} td{padding:8px;border:1px solid #e2e8f0}</style></head><body><div class="card"><div class="hdr"><h2 style="margin:0">BUKTI RESMI RAPOR HASIL UJIAN</h2><div>SMAN 4 Padang • Guru: Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.</div></div><div class="score">SKOR AKHIR: ${esc(snap.score)}</div><div class="mod">MODUL: ${esc(snap.moduleTitle)}</div><div>Status: <strong>${esc(statusText)}</strong></div><table><tr><td><strong>Nama Siswa</strong></td><td>${esc(snap.name)}</td></tr><tr><td><strong>Kelas</strong></td><td>${esc(snap.cls)}</td></tr><tr><td><strong>Nomor Bukti</strong></td><td><code>${esc(snap.proofId)}</code></td></tr><tr><td><strong>Waktu Selesai</strong></td><td>${esc(nowStr)}</td></tr></table></div></body></html>`;
+        const htmlDoc = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Bukti Nilai - ${esc(snap.moduleTitle)} - ${esc(snap.name)}</title><style>body{font-family:Arial,sans-serif;background:#f8fafc;color:#0f172a;padding:24px;max-width:720px;margin:auto} .card{background:#fff;border:2px solid #cbd5e1;border-radius:16px;padding:24px} .hdr{background:#0f172a;color:#22d3ee;padding:16px;border-radius:12px;margin-bottom:18px} .score{font-size:42px;font-weight:900;color:${snap.isPassed ? '#059669' : '#dc2626'}} .mod{font-size:18px;font-weight:900;color:#1e293b;margin:6px 0} .cloud{margin:12px 0;padding:10px 12px;border-radius:10px;background:${cloudBg};color:${cloudColor};border:1px solid ${cloudColor};font-weight:700;font-size:13px} table{width:100%;border-collapse:collapse;margin-top:14px} td{padding:8px;border:1px solid #e2e8f0}</style></head><body><div class="card"><div class="hdr"><h2 style="margin:0">BUKTI RAPOR HASIL UJIAN</h2><div>SMAN 4 Padang • Guru: Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.</div></div><div class="score">SKOR AKHIR: ${esc(snap.score)}</div><div class="mod">MODUL: ${esc(snap.moduleTitle)}</div><div>Status: <strong>${esc(statusText)}</strong></div><div class="cloud">Status Cloud: ${esc(cloudInfo.text)}</div><table><tr><td><strong>Nama Siswa</strong></td><td>${esc(snap.name)}</td></tr><tr><td><strong>Kelas</strong></td><td>${esc(snap.cls)}</td></tr><tr><td><strong>Nomor Bukti</strong></td><td><code>${esc(snap.proofId)}</code></td></tr><tr><td><strong>Status Cloud</strong></td><td>${esc(cloudInfo.text)}</td></tr><tr><td><strong>Waktu Selesai</strong></td><td>${esc(nowStr)}</td></tr></table></div></body></html>`;
         const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -6069,6 +6100,8 @@ function exportStudentPDF(options) {
         const isPostponed = !isTryoutMod && ((typeof isReviewPostponed === 'function')
             ? isReviewPostponed()
             : (localStorage.getItem('quizmaster_review_release_mode') !== 'open'));
+        const cloudStatusPdf = resolveCloudDeliveryStatusLabel(proofId);
+        const cloudStatusPdfText = cloudStatusPdf.text;
 
         if (isPostponed) {
             // TAMPILKAN SURAT BUKTI PENGUMPULAN UJIAN RESMI TANPA EMOJI RUSAK DI HELVETICA & STATUS CLOUD JUJUR
@@ -6080,19 +6113,6 @@ function exportStudentPDF(options) {
             doc.setFont('helvetica', 'bold');
             doc.setFontSize(11);
             doc.text('BUKTI TANDA TERIMA PENGUMPULAN UJIAN RESMI', 20, 93);
-
-            const stCloud = (typeof window !== 'undefined' && window.lastCloudDeliveryStatus && window.lastCloudDeliveryStatus.proofId === proofId)
-                ? window.lastCloudDeliveryStatus
-                : null;
-            const isOutboxPending = (typeof getPendingRecords === 'function')
-                ? (getPendingRecords() || []).some(it => it && it.record && it.record.submissionProofId === proofId)
-                : false;
-            let cloudStatusPdfText = 'BELUM TERKONFIRMASI SERVER (Jangan tutup tab hingga status HIJAU)';
-            if (stCloud && stCloud.savedToFirebase && stCloud.savedToSupabase && !isOutboxPending) {
-                cloudStatusPdfText = 'Terkirim Penuh ke Cloud Guru (Firebase & Supabase)';
-            } else if (stCloud && (stCloud.savedToFirebase || stCloud.savedToSupabase)) {
-                cloudStatusPdfText = 'Terkirim Parsial - Sinkronisasi Cloud Berjalan';
-            }
 
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(9);
@@ -6159,13 +6179,18 @@ function exportStudentPDF(options) {
             margin: { left: 14, right: 14 }
         });
 
-        // 4. Official Footer Note
+        // 4. Official Footer Note (including honest Cloud Status on non-postponed / Tryout PDF)
         const totalPages = doc.internal.getNumberOfPages();
         for (let p = 1; p <= totalPages; p++) {
             doc.setPage(p);
+            doc.setFontSize(7.5);
+            if (p === 1) {
+                doc.setTextColor(cloudStatusPdf.ok ? 5 : 185, cloudStatusPdf.ok ? 150 : 28, cloudStatusPdf.ok ? 105 : 28);
+                doc.text(`Status Cloud: ${cloudStatusPdfText}`, 14, 285);
+            }
             doc.setFontSize(8);
             doc.setTextColor(148, 163, 184);
-            doc.text('Dokumen ini diterbitkan secara otomatis oleh Sistem Evaluasi Detektif Fakta Digital', 14, 290);
+            doc.text('Dokumen ini diterbitkan otomatis oleh Sistem Evaluasi Informatika SMAN 4 Padang', 14, 290);
             doc.text(`Halaman ${p} dari ${totalPages}`, 196, 290, { align: 'right' });
         }
 

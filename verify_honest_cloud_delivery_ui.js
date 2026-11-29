@@ -146,9 +146,93 @@ function testStaticSourcesContainZeroFalseSafetyWording() {
     console.log('✅ Test 2 PASS: Nol kalimat "aman/terkirim" menyesatkan di seluruh HTML & JS utama.');
 }
 
+function testHtmlFallbackAndTryoutPdfIncludeCloudStatus() {
+    let capturedHtml = '';
+    const pdfTexts = [];
+    const ctx = vm.createContext({
+        window: {
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            lastCloudDeliveryStatus: { proofId: 'SMAN4-TEST-1', savedToFirebase: false, savedToSupabase: false },
+            RaporExcel: {
+                buildSnapshot: () => ({
+                    score: 85,
+                    name: 'HABIBI RIDHO',
+                    cls: 'X E 4',
+                    isPassed: true,
+                    kkm: 80,
+                    maxStreak: 12,
+                    moduleId: 'modul_tryout_terpadu',
+                    moduleTitle: 'Tryout Terpadu Informatika',
+                    proofId: 'SMAN4-TEST-1',
+                    isRemedial: false,
+                    rows: [{ no: 1, difficulty: 'Mudah', question: 'Q1', result: 'BENAR', points: 100, maxPoints: 100, key: 'A', explanation: 'Ok' }]
+                })
+            },
+            jspdf: {
+                jsPDF: function () {
+                    return {
+                        setFillColor: () => {},
+                        rect: () => {},
+                        setTextColor: () => {},
+                        setFont: () => {},
+                        setFontSize: () => {},
+                        setDrawColor: () => {},
+                        roundedRect: () => {},
+                        text: (t) => pdfTexts.push(String(t)),
+                        autoTable: () => {},
+                        internal: { getNumberOfPages: () => 1 },
+                        setPage: () => {},
+                        save: () => {}
+                    };
+                }
+            }
+        },
+        document: {
+            addEventListener: () => {},
+            getElementById: () => null,
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            createElement: () => ({ style: {}, click: () => {} }),
+            body: { appendChild: () => {}, removeChild: () => {} }
+        },
+        Blob: function (parts) { capturedHtml = parts.join(''); },
+        URL: { createObjectURL: () => 'blob:mock', revokeObjectURL: () => {} },
+        localStorage: { getItem: () => null },
+        getPendingRecords: () => [],
+        isReviewPostponed: () => false,
+        sfxClick: () => {},
+        sfxCorrect: () => {},
+        sfxSuccess: () => {},
+        sfxWrong: () => {},
+        showToast: () => {},
+        setTimeout: () => 1,
+        console, Date, Math, JSON, String, Number, Boolean, Array, Object
+    });
+    ctx.window.window = ctx.window;
+    vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/dashboard.js'), 'utf8'), ctx);
+
+    const okHtml = ctx.downloadFallbackHtmlProof(ctx.window.RaporExcel.buildSnapshot());
+    assert.strictEqual(okHtml, true);
+    assert.ok(capturedHtml.includes('BELUM TERKONFIRMASI SERVER'), 'Fallback HTML proof must warn when cloud delivery is unconfirmed');
+
+    ctx.exportStudentPDF({ isAutoDownload: true });
+    assert.ok(pdfTexts.some(t => t.includes('Status Cloud') && t.includes('BELUM TERKONFIRMASI SERVER')), 'Tryout/Open PDF must include honest Status Cloud text');
+
+    ctx.window.lastCloudDeliveryStatus = { proofId: 'SMAN4-TEST-1', savedToFirebase: true, savedToSupabase: true };
+    pdfTexts.length = 0;
+    capturedHtml = '';
+    ctx.downloadFallbackHtmlProof(ctx.window.RaporExcel.buildSnapshot());
+    assert.ok(capturedHtml.includes('Terkirim Penuh ke Cloud Guru'), 'Fallback HTML proof must confirm full cloud delivery once both backends succeed');
+    ctx.exportStudentPDF({ isAutoDownload: true });
+    assert.ok(pdfTexts.some(t => t.includes('Status Cloud') && t.includes('Terkirim Penuh ke Cloud Guru')), 'Tryout/Open PDF must show Terkirim Penuh once both backends succeed');
+    console.log('✅ Test 3 PASS: Fallback HTML proof & Tryout/Open PDF selalu mencantumkan Status Cloud jujur.');
+}
+
 (async () => {
     await testNoFalseSafetyClaimsWhenCloudFailsOrPending();
     testStaticSourcesContainZeroFalseSafetyWording();
+    testHtmlFallbackAndTryoutPdfIncludeCloudStatus();
     console.log('ALL HONEST CLOUD DELIVERY UI TESTS PASSED!');
 })().catch(err => {
     console.error('❌ FAIL:', err);
