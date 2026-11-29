@@ -319,7 +319,8 @@ function clearSavedQuizSessionStorage() {
 
 function validateSessionRestoreEligibility(data, fromSessionStorage) {
     if (!data || !data.studentName) return { ok: false, reason: 'invalid' };
-    const modId = data.moduleId || (window.QuizManager ? QuizManager.getActiveModuleId() : 'modul_detektif_fakta');
+    const rawModId = data.moduleId || (window.QuizManager ? QuizManager.getActiveModuleId() : 'modul_detektif_fakta');
+    const modId = (typeof normalizeModuleId === 'function') ? normalizeModuleId(rawModId) : rawModId;
 
     if (!fromSessionStorage) {
         const refTs = Number(data.savedAt || data.quizStartTime || 0);
@@ -345,7 +346,8 @@ function validateSessionRestoreEligibility(data, fromSessionStorage) {
     }
 
     const clsUpper = String(data.studentClass || '').trim().toUpperCase();
-    const isDemoCls = clsUpper === 'KELAS DEMO';
+    const nameUpper = String(data.studentName || '').trim().toUpperCase();
+    const isDemoCls = clsUpper === 'KELAS DEMO' || nameUpper.includes('DEMO') || nameUpper.includes('GURU PENGUJI');
     if (!isDemoCls && typeof loadRecords === 'function') {
         try {
             const recs = loadRecords() || [];
@@ -369,9 +371,16 @@ function validateSessionRestoreEligibility(data, fromSessionStorage) {
                     : (localStorage.getItem('quizmaster_submission_policy') || 'single_only');
                 const remOpen = (typeof loadRemedialSetting === 'function')
                     ? loadRemedialSetting()
-                    : (localStorage.getItem('quizmaster_remedial_enabled') !== 'disabled');
-                const evalRes = evaluateRemedialEligibility(prevModRecs, policy, remOpen);
-                if (!data.isRemedialSession && !evalRes.canProceed) {
+                    : (localStorage.getItem('quizmaster_remedial_enabled') === 'enabled');
+                const evalRes = evaluateRemedialEligibility({
+                    attempts: prevModRecs,
+                    policy,
+                    isRemedialConfigEnabled: remOpen,
+                    isDemo: isDemoCls,
+                    kkm: 80
+                });
+                // Tolak sesi non-remedial bila siswa sudah selesai sebelumnya (mencegah bypass plafon KKM 80 remedial)
+                if (!data.isRemedialSession && (!evalRes.canProceed || (policy === 'single_only' && evalRes.status === 'eligible'))) {
                     return { ok: false, reason: 'already_completed', modId };
                 }
                 if (data.isRemedialSession && evalRes.hasUsedRemedial) {
@@ -908,15 +917,36 @@ function getStudentLockState(name, cls, moduleId) {
     const lockObj = locks[key] || null;
     const approvalObj = approvals[key] || null;
 
+    const lockTs = lockObj ? (Number(lockObj.lockedAt) || 0) : 0;
+    const lockId = lockObj && lockObj.lockId ? String(lockObj.lockId) : '';
+    const isPendingWithNewLockId = !!(lockObj && lockObj.status === 'pending' && lockId);
+
     if (approvalObj && approvalObj.status === 'approved') {
-        const lockTs = lockObj ? (Number(lockObj.lockedAt) || 0) : 0;
-        if ((Number(approvalObj.approvedAt) || 0) >= lockTs) {
+        if (isPendingWithNewLockId && approvalObj.approvedLockId) {
+            if (String(approvalObj.approvedLockId) === lockId) {
+                return { key, locked: false, status: 'approved', lockObj, approvalObj };
+            }
+            return { key, locked: true, status: 'pending', lockObj, approvalObj };
+        }
+        const apTs = Number(approvalObj.approvedAt) || 0;
+        const apForTs = Number(approvalObj.approvedForLockedAt) || 0;
+        if (apTs >= lockTs || apForTs >= lockTs || (lockObj && lockObj.status === 'approved')) {
             return { key, locked: false, status: 'approved', lockObj, approvalObj };
         }
     }
+    if (lockObj && lockObj.status === 'approved' && !isPendingWithNewLockId) {
+        return { key, locked: false, status: 'approved', lockObj, approvalObj };
+    }
     if (approvalObj && approvalObj.status === 'rejected') {
-        const lockTs = lockObj ? (Number(lockObj.lockedAt) || 0) : 0;
-        if ((Number(approvalObj.rejectedAt) || 0) >= lockTs) {
+        if (isPendingWithNewLockId && approvalObj.rejectedLockId) {
+            if (String(approvalObj.rejectedLockId) === lockId) {
+                return { key, locked: true, status: 'rejected', lockObj, approvalObj };
+            }
+            return { key, locked: true, status: 'pending', lockObj, approvalObj };
+        }
+        const rejTs = Number(approvalObj.rejectedAt) || 0;
+        const rejForTs = Number(approvalObj.rejectedForLockedAt) || 0;
+        if (rejTs >= lockTs || rejForTs >= lockTs || (lockObj && lockObj.status === 'rejected')) {
             return { key, locked: true, status: 'rejected', lockObj, approvalObj };
         }
     }
@@ -937,8 +967,10 @@ function registerCheatLockRequest(reason, isDisqualified = false) {
     const sClass = studentClass || '-';
     const key = _resolveApprovalKey(sName, sClass, activeModId);
     const nowTs = Date.now();
+    const lockId = `lock_${nowTs}_${Math.random().toString(36).slice(2, 7)}`;
     const lockPayload = {
         key,
+        lockId,
         name: sName,
         class: sClass,
         moduleId: activeModId,
@@ -1903,8 +1935,9 @@ async function initiateQuiz() {
         if (typeof fetchCloudSharedState === 'function' && typeof applyCloudSharedStateToLocal === 'function') {
             const hasLocalRem = localStorage.getItem('quizmaster_remedial_enabled') !== null;
             const localLockCheck = (typeof getStudentLockState === 'function') ? getStudentLockState(name, cls, targetModId) : { locked: false };
+            const hasLocalCheat = (typeof loadRecords === 'function') ? (loadRecords() || []).some(r => r && r.isCheated) : false;
             const lastSharedSync = Number(window.__lastSharedStateSyncAt || 0);
-            if (!hasLocalRem || localLockCheck.locked || (Date.now() - lastSharedSync > 5000)) {
+            if (!hasLocalRem || localLockCheck.locked || hasLocalCheat || (Date.now() - lastSharedSync > 5000)) {
                 try {
                     const cloudState = await Promise.race([
                         fetchCloudSharedState(),
@@ -1982,9 +2015,18 @@ async function initiateQuiz() {
         if (!_bypassAc && typeof getStudentLockState === 'function') {
             const lockState = getStudentLockState(name, cls, targetModId);
             const cheatedAttempts = previousAttempts.filter(r => r.isCheated);
-            const latestCheatTs = cheatedAttempts.reduce((mx, r) => Math.max(mx, Number(r.timestamp) || 0), 0);
+            const clearedProofIds = (lockState.approvalObj && Array.isArray(lockState.approvalObj.clearedProofIds))
+                ? lockState.approvalObj.clearedProofIds.map(String)
+                : [];
             const approvalTs = Number(lockState.approvalObj && lockState.approvalObj.approvedAt) || 0;
-            const hasNewerApproval = lockState.status === 'approved' && approvalTs >= latestCheatTs;
+            const approvedForTs = Number(lockState.approvalObj && lockState.approvalObj.approvedForLockedAt) || 0;
+            const allCheatsCleared = cheatedAttempts.length === 0 || cheatedAttempts.every(r => {
+                const pId = String(r.submissionProofId || r.id || '');
+                if (pId && clearedProofIds.includes(pId)) return true;
+                const rTs = Number(r.timestamp || r.submittedAt) || 0;
+                return rTs > 0 && (approvalTs >= rTs || approvedForTs >= rTs);
+            });
+            const hasNewerApproval = lockState.status === 'approved' && allCheatsCleared;
 
             if (lockState.status === 'pending' || lockState.status === 'rejected' || (cheatedAttempts.length > 0 && !hasNewerApproval)) {
                 if (typeof sfxWrong === 'function') sfxWrong();

@@ -91,7 +91,7 @@ function snapshotAttempt(x, asRemedial) {
     };
 }
 function pickAttempts(a, b) {
-    const list = [a, b].filter(Boolean);
+    const list = [a, b].filter(x => x && !(x.isCheated && Number(x.score) === 0));
     const firsts = [], rems = [];
     list.forEach(x => {
         if (x.firstAttempt) firsts.push(x.firstAttempt);
@@ -104,6 +104,15 @@ function pickAttempts(a, b) {
     return { firstAttempt: firsts[0] || null, remedialAttempt: rems.length ? rems[rems.length - 1] : null };
 }
 window.snapshotAttempt = snapshotAttempt;
+
+function _pickWinnerAttemptRecord(cur, item) {
+    const curCheatZero = !!(cur && cur.isCheated && Number(cur.score) === 0);
+    const itemCheatZero = !!(item && item.isCheated && Number(item.score) === 0);
+    if (curCheatZero !== itemCheatZero) return itemCheatZero ? cur : item;
+    if (item && item.adjustedByTeacher && !(cur && cur.adjustedByTeacher)) return item;
+    if (cur && cur.adjustedByTeacher && !(item && item.adjustedByTeacher)) return cur;
+    return (Number(item && item.score) || 0) >= (Number(cur && cur.score) || 0) ? item : cur;
+}
 
 function mergeRecordsList(existingList, incomingList) {
     const map = new Map();
@@ -151,7 +160,7 @@ function mergeRecordsList(existingList, incomingList) {
                 || [cur, item].find(x => x && x.adjustedByTeacher);
             const adjScore = (adj && adj.adjustedScore != null) ? Number(adj.adjustedScore) : null;
             const finalScore = (adjScore !== null) ? adjScore : (isRem ? Math.min(80, Math.max(origScore, bestRemScore || 0)) : bestScore);
-            const higher = (Number(item.score) || 0) >= (Number(cur.score) || 0) ? item : cur;
+            const higher = _pickWinnerAttemptRecord(cur, item);
             const preservedRemDate = (remedialSourceObj && (remedialSourceObj.remedialDate || remedialSourceObj.date))
                 || cur.remedialDate
                 || item.remedialDate
@@ -159,8 +168,19 @@ function mergeRecordsList(existingList, incomingList) {
             map.set(k, {
                 ...cur,
                 ...item,
+                ...higher,
                 score: finalScore,
                 isRemedial: isRem || !!adj,
+                isCheated: !!higher.isCheated,
+                cheatReason: higher.isCheated ? (higher.cheatReason || null) : null,
+                statusNote: higher.isCheated ? (higher.statusNote || null) : null,
+                tabSwitchCount: Number(higher.tabSwitchCount) || 0,
+                submittedAt: higher.submittedAt ?? (higher === cur ? cur.submittedAt : item.submittedAt),
+                duration: higher.duration !== undefined ? higher.duration : (item.duration || cur.duration),
+                time: higher.time !== undefined ? higher.time : (item.time || cur.time),
+                date: higher.date !== undefined ? higher.date : (item.date || cur.date),
+                timestamp: higher.timestamp !== undefined ? higher.timestamp : (item.timestamp || cur.timestamp),
+                submissionProofId: higher.submissionProofId || item.submissionProofId || cur.submissionProofId || higher.id,
                 ...(adj ? { adjustedByTeacher: true, ...(adjScore !== null ? { adjustedScore: adjScore } : {}), adjustmentNote: adj.adjustmentNote || '' } : {}),
                 ...(preservedRemDate ? { remedialDate: preservedRemDate } : {}),
                 originalScore: (isRem || adj) ? origScore : (cur.originalScore ?? item.originalScore ?? null),
@@ -225,7 +245,7 @@ function evaluateRemedialEligibility({ attempts, policy = 'single_only', isRemed
     const bestScore = validAttempts.length > 0
         ? Math.max(...validAttempts.map(r => Number(r.score) || 0))
         : (allAttempts.length > 0 ? Math.max(...allAttempts.map(r => Number(r.score) || 0)) : 0);
-    const attemptCount = allAttempts.length;
+    const attemptCount = validAttempts.length;
     const usedRemedialRecord = validAttempts.find(r => isGenuineStudentRemedial(r)) || null;
     const hasUsedRemedial = !isDemo && !!usedRemedialRecord;
     const effectiveRemedialOpen = !!(isRemedialConfigEnabled || policy === 'allow_remedy');
@@ -374,6 +394,34 @@ function markDeletedAt(keys, atMs) {
 window.getDeletedAtMap = getDeletedAtMap;
 window.markDeletedAt = markDeletedAt;
 
+function _findApprovedCheatMatch(approvalsMap, rName, rCls, modId) {
+    if (!approvalsMap || typeof approvalsMap !== 'object') return null;
+    const key = (typeof getCheatApprovalKey === 'function')
+        ? getCheatApprovalKey(rName, rCls, modId)
+        : `${modId}::${String(rCls || '-').replace(/\s+/g, ' ').trim().toUpperCase()}::${String(rName || '-').replace(/\s+/g, ' ').trim().toUpperCase()}`;
+    let ap = approvalsMap[key];
+    if (!ap) {
+        const wantName = String(rName || '').trim().toUpperCase();
+        const wantCls = String(rCls || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        for (const k of Object.keys(approvalsMap)) {
+            const cand = approvalsMap[k];
+            if (!cand || cand.status !== 'approved') continue;
+            const cMod = normalizeModuleId(cand.moduleId);
+            const cName = String(cand.name || '').trim().toUpperCase();
+            const cCls = String(cand.class || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+            if (cMod === modId && cName === wantName && cCls === wantCls) {
+                ap = cand;
+                break;
+            }
+        }
+    }
+    if (!ap || ap.status !== 'approved') return null;
+    return {
+        threshold: Math.max(Number(ap.approvedAt) || 0, Number(ap.approvedForLockedAt) || 0, Number(ap.clearedCheatAt) || 0),
+        clearedProofIds: Array.isArray(ap.clearedProofIds) ? ap.clearedProofIds : []
+    };
+}
+
 function filterDeletedRecords(list) {
     if (!Array.isArray(list) || list.length === 0) return [];
     let deletedKeys = new Set();
@@ -383,7 +431,11 @@ function filterDeletedRecords(list) {
             deletedKeys = new Set(rawDel);
         }
     } catch (e) { }
-    if (!deletedKeys.size) return list;
+    const approvalsMap = (typeof loadLocalTeacherApprovals === 'function') ? loadLocalTeacherApprovals() : (() => {
+        try { return JSON.parse(localStorage.getItem('quizmaster_cloud_teacher_approvals') || '{}') || {}; } catch (e) { return {}; }
+    })();
+    const hasApprovals = approvalsMap && Object.keys(approvalsMap).length > 0;
+    if (!deletedKeys.size && !hasApprovals) return list;
     const deletedAt = getDeletedAtMap();
     const delAllAt = deletedKeys.has('__ALL__') ? Number(deletedAt['__ALL__'] || 0) : 0;
     if (deletedKeys.has('__ALL__') && !(delAllAt > 0)) return [];
@@ -395,6 +447,15 @@ function filterDeletedRecords(list) {
         const normName = (r.name || r.student_name || '').toLowerCase().trim();
         const normCls = (r.class || r.student_class || '').replace(/\s+/g, '').toUpperCase();
         const modId = normalizeModuleId(r.moduleId || r.module_id, r.id, r.date || r.quiz_date);
+        // Sembunyikan catatan diskualifikasi skor 0 pra-persetujuan bila Guru sudah memberi izin lanjut kuis
+        if (hasApprovals && Number(r.score || 0) === 0 && (r.isCheated || r.duration === 'Diskualifikasi')) {
+            const apMatch = _findApprovedCheatMatch(approvalsMap, r.name || r.student_name, r.class || r.student_class, modId);
+            if (apMatch) {
+                const recProof = r.submissionProofId || (r.wrong_questions && r.wrong_questions.proofId) || r.id || '';
+                if (recProof && apMatch.clearedProofIds.includes(String(recProof))) return false;
+                if (apMatch.threshold > 0 && !(subAt && subAt > apMatch.threshold)) return false;
+            }
+        }
         const k = `${normName}|${normCls}|${modId}`;
         const kAll = `${normName}|${normCls}|all`;
         const hit = deletedKeys.has(k) ? k : (deletedKeys.has(kAll) ? kAll : null);
@@ -485,6 +546,11 @@ async function checkCloudStudentSubmission(name, cls, targetModId) {
                         isRemedial: !!wq.isRemedial,
                         originalScore: wq.originalScore,
                         remedialScore: wq.remedialScore,
+                        isCheated: !!(wq.isCheated || (Number(r.score) === 0 && r.duration === 'Diskualifikasi')),
+                        cheatReason: wq.cheatReason || null,
+                        statusNote: wq.statusNote || null,
+                        submissionProofId: wq.proofId || r.id,
+                        timestamp: Number(wq.timestamp) || _parseRecordDateUtcMs(r.quiz_date) || 0,
                         ...(wq.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: wq.adjustmentNote || '' } : {}),
                         ...(wq.remedialDate ? { remedialDate: wq.remedialDate } : {})
                     });
@@ -1376,17 +1442,43 @@ function applyCloudSharedStateToLocal(state) {
             if (demoAcSel) demoAcSel.value = state.demoAntiCheat;
         }
 
-        // 4d. Sinkronisasi Antrean Kunci Anti-Cheat & Persetujuan Guru
+        // 4d. Sinkronisasi Antrean Kunci Anti-Cheat & Persetujuan Guru (merge per-key berdasar lockId & freshness)
         if (state.cheatLockRequests && typeof state.cheatLockRequests === 'object') {
             try {
                 const existingLocks = (typeof loadLocalCheatLocks === 'function') ? loadLocalCheatLocks() : {};
-                localStorage.setItem('quizmaster_cloud_cheat_locks', JSON.stringify({ ...existingLocks, ...state.cheatLockRequests }));
+                const mergedLocks = { ...existingLocks };
+                Object.keys(state.cheatLockRequests).forEach(k => {
+                    const inc = state.cheatLockRequests[k];
+                    const cur = mergedLocks[k];
+                    if (!cur || !inc) { mergedLocks[k] = inc || cur; return; }
+                    // Jangan biarkan status lama cloud menimpa lockId baru yang masih pending secara lokal
+                    if (cur.status === 'pending' && cur.lockId && inc.lockId !== cur.lockId) {
+                        const incResolved = Math.max(Number(inc.resolvedAt) || 0, Number(inc.lockedAt) || 0);
+                        if (inc.status !== 'pending' && !inc.lockId && incResolved >= (Number(cur.lockedAt) || 0)) {
+                            mergedLocks[k] = inc;
+                        }
+                        return;
+                    }
+                    const curTs = Math.max(Number(cur.resolvedAt) || 0, Number(cur.lockedAt) || 0);
+                    const incTs = Math.max(Number(inc.resolvedAt) || 0, Number(inc.lockedAt) || 0);
+                    if (incTs >= curTs) mergedLocks[k] = inc;
+                });
+                localStorage.setItem('quizmaster_cloud_cheat_locks', JSON.stringify(mergedLocks));
             } catch (e) { }
         }
         if (state.teacherApprovals && typeof state.teacherApprovals === 'object') {
             try {
                 const existingApprovals = (typeof loadLocalTeacherApprovals === 'function') ? loadLocalTeacherApprovals() : {};
-                localStorage.setItem('quizmaster_cloud_teacher_approvals', JSON.stringify({ ...existingApprovals, ...state.teacherApprovals }));
+                const mergedApprovals = { ...existingApprovals };
+                Object.keys(state.teacherApprovals).forEach(k => {
+                    const inc = state.teacherApprovals[k];
+                    const cur = mergedApprovals[k];
+                    if (!cur || !inc) { mergedApprovals[k] = inc || cur; return; }
+                    const curTs = Math.max(Number(cur.approvedAt) || 0, Number(cur.rejectedAt) || 0);
+                    const incTs = Math.max(Number(inc.approvedAt) || 0, Number(inc.rejectedAt) || 0);
+                    if (incTs >= curTs) mergedApprovals[k] = inc;
+                });
+                localStorage.setItem('quizmaster_cloud_teacher_approvals', JSON.stringify(mergedApprovals));
             } catch (e) { }
         }
         if (typeof window.onCloudApprovalsUpdated === 'function') {
@@ -1518,14 +1610,13 @@ async function syncWithBackend(showFeedback = false) {
         let fbRecords = [];
         let isAnyOnline = false;
 
-        // Ambil status shared state cloud di latar belakang secara terpisah
-        if (typeof fetchCloudSharedState === 'function') {
-            fetchCloudSharedState().then(cloudState => {
-                if (cloudState && typeof applyCloudSharedStateToLocal === 'function') {
-                    applyCloudSharedStateToLocal(cloudState);
-                }
-            }).catch(() => { });
-        }
+        // 1. Tarik Cloud Shared State, Cloud Supabase & Firebase RTDB secara paralel agar approval & tombstones ikut diterapkan sebelum filterDeletedRecords
+        const sharedStatePromise = (typeof fetchCloudSharedState === 'function')
+            ? Promise.race([fetchCloudSharedState(), new Promise(res => setTimeout(() => res(null), 2000))]).then(cs => {
+                if (cs && typeof applyCloudSharedStateToLocal === 'function') applyCloudSharedStateToLocal(cs);
+                return cs;
+            }).catch(() => null)
+            : Promise.resolve(null);
 
         // Mundur 25 ID sebagai overlap agar transaksi Postgres paralel yang commit out-of-order tidak terlewat!
         const rawMaxId = Number(window._lastSupabaseMaxId) || 0;
@@ -1533,7 +1624,6 @@ async function syncWithBackend(showFeedback = false) {
             ? Math.max(0, rawMaxId - 25)
             : 0;
 
-        // 1. Tarik data dari Cloud Supabase & Firebase Realtime Database secara paralel & independen
         const [supabaseResult, firebaseResult] = await Promise.allSettled([
             (async () => {
                 try {
@@ -1563,6 +1653,8 @@ async function syncWithBackend(showFeedback = false) {
                 return [];
             })()
         ]);
+
+        try { await sharedStatePromise; } catch (e) { }
 
         if (supabaseResult.status === 'fulfilled' && Array.isArray(supabaseResult.value)) {
             rawData = supabaseResult.value;
@@ -1644,10 +1736,10 @@ async function syncWithBackend(showFeedback = false) {
                     duration: r.duration || '-',
                     time: r.time_str || r.time || '-',
                     date: r.quiz_date || r.date || '-',
-                    timestamp: r.created_at ? new Date(r.created_at).getTime() : (r.timestamp || Date.now()),
+                    timestamp: Number(wqObj.timestamp) || (r.created_at ? new Date(r.created_at).getTime() : (r.timestamp || Date.now())),
                     submissionProofId: r.submission_proof_id || wqObj.proofId || r.id,
                     tabSwitchCount: Number(r.tab_switch_count ?? r.tabSwitchCount ?? wqObj.tabSwitchCount ?? 0) || 0,
-                    isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated),
+                    isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated || (Number(r.score) === 0 && r.duration === 'Diskualifikasi')),
                     cheatReason: r.cheat_reason || r.cheatReason || wqObj.cheatReason || null,
                     statusNote: r.status_note || r.statusNote || wqObj.statusNote || null,
                     ...remFlags
@@ -1959,23 +2051,27 @@ async function uploadAllLocalRecordsToSupabase() {
     for (const r of records) {
         try {
             const modId = normalizeModuleId(r.moduleId || r.module_id, r.id, r.date || r.quiz_date);
-            const { error } = await supabaseClient.from(cfg.table || 'quiz_results').insert([{
-                student_name: r.name,
-                student_class: r.class,
-                score: r.score,
-                correct_count: r.correct !== undefined ? r.correct : 0,
-                total_questions: r.total || 20,
-                wrong_questions: {
-                    list: Array.isArray(r.wrongQuestions) ? r.wrongQuestions : [],
-                    moduleId: modId,
-                    moduleTitle: r.moduleTitle || moduleTitleFor(modId)
-                },
-                duration: r.duration || '-',
-                time_str: r.time || '-',
-                quiz_date: r.date || '-',
-                tab_switch_count: r.tabSwitchCount || 0,
-                is_cheated: !!r.isCheated
-            }]);
+            const rowPayload = (typeof buildCloudRowPayload === 'function')
+                ? buildCloudRowPayload({ ...r, moduleId: modId }, r.submissionProofId || '')
+                : {
+                    student_name: r.name,
+                    student_class: r.class,
+                    score: Number(r.score) || 0,
+                    correct_count: r.correct !== undefined ? r.correct : 0,
+                    total_questions: r.total || 20,
+                    wrong_questions: {
+                        list: Array.isArray(r.wrongQuestions) ? r.wrongQuestions : [],
+                        moduleId: modId,
+                        moduleTitle: r.moduleTitle || moduleTitleFor(modId),
+                        proofId: r.submissionProofId || '',
+                        isCheated: !!r.isCheated,
+                        tabSwitchCount: Number(r.tabSwitchCount) || 0
+                    },
+                    duration: r.duration || '-',
+                    time_str: r.time || '-',
+                    quiz_date: r.date || '-'
+                };
+            const { error } = await supabaseClient.from(cfg.table || 'quiz_results').insert([rowPayload]);
             if (!error) successCount++;
         } catch (e) { }
     }

@@ -187,9 +187,9 @@ function buildCloudRowPayload(record, proofCode, options = {}) {
     const payload = {
         student_name: r.name,
         student_class: r.class,
-        score: Number(r.score) || 0,
-        correct_count: Number(r.correct) || 0,
-        total_questions: Number(r.total) || (modId === 'modul_tryout_terpadu' ? 60 : 20),
+        score: Math.round(Number(r.score) || 0),
+        correct_count: Math.round(Number(r.correct) || 0),
+        total_questions: Math.round(Number(r.total) || (modId === 'modul_tryout_terpadu' ? 60 : 20)),
         wrong_questions: {
             list: Array.isArray(r.wrongQuestions) ? r.wrongQuestions : [],
             ans: Array.isArray(r.studentAnswers) ? r.studentAnswers : [],
@@ -206,7 +206,8 @@ function buildCloudRowPayload(record, proofCode, options = {}) {
             isCheated: !!r.isCheated,
             cheatReason: r.cheatReason || null,
             statusNote: r.statusNote || null,
-            tabSwitchCount: Number(r.tabSwitchCount) || 0
+            tabSwitchCount: Number(r.tabSwitchCount) || 0,
+            timestamp: Number(r.timestamp) || Date.now()
         },
         duration: r.duration || '0m',
         time_str: r.time || '00:00',
@@ -216,7 +217,7 @@ function buildCloudRowPayload(record, proofCode, options = {}) {
     if (options && options.forFirebase) {
         payload.topic_breakdown = r.topicBreakdown || null;
         payload.submission_proof_id = proof;
-        payload.submitted_at = r.submitted_at || Date.now();
+        payload.submitted_at = Number(r.submitted_at || r.submittedAt || r.timestamp) || Date.now();
     }
     return payload;
 }
@@ -332,16 +333,33 @@ async function saveCloudSharedState(partialState) {
     };
 
     if (partialState && partialState.cheatLockRequests && typeof partialState.cheatLockRequests === 'object') {
-        mergedState.cheatLockRequests = {
-            ...((currentState && currentState.cheatLockRequests && typeof currentState.cheatLockRequests === 'object') ? currentState.cheatLockRequests : {}),
-            ...partialState.cheatLockRequests
-        };
+        const curLocks = (currentState && currentState.cheatLockRequests && typeof currentState.cheatLockRequests === 'object') ? currentState.cheatLockRequests : {};
+        mergedState.cheatLockRequests = { ...curLocks };
+        Object.keys(partialState.cheatLockRequests).forEach(k => {
+            const c = curLocks[k], p = partialState.cheatLockRequests[k];
+            if (!c || !p) { mergedState.cheatLockRequests[k] = p || c; return; }
+            const cTs = Math.max(Number(c.resolvedAt) || 0, Number(c.lockedAt) || 0);
+            const pTs = Math.max(Number(p.resolvedAt) || 0, Number(p.lockedAt) || 0);
+            // Jangan biarkan status lama menimpa lockId baru yang masih pending
+            if (p.status === 'pending' && p.lockId && p.lockId !== c.lockId && c.status !== 'pending') {
+                mergedState.cheatLockRequests[k] = p;
+            } else if (c.status === 'pending' && c.lockId && c.lockId !== p.lockId && p.status !== 'pending') {
+                mergedState.cheatLockRequests[k] = c;
+            } else {
+                mergedState.cheatLockRequests[k] = (pTs >= cTs) ? p : c;
+            }
+        });
     }
     if (partialState && partialState.teacherApprovals && typeof partialState.teacherApprovals === 'object') {
-        mergedState.teacherApprovals = {
-            ...((currentState && currentState.teacherApprovals && typeof currentState.teacherApprovals === 'object') ? currentState.teacherApprovals : {}),
-            ...partialState.teacherApprovals
-        };
+        const curAp = (currentState && currentState.teacherApprovals && typeof currentState.teacherApprovals === 'object') ? currentState.teacherApprovals : {};
+        mergedState.teacherApprovals = { ...curAp };
+        Object.keys(partialState.teacherApprovals).forEach(k => {
+            const c = curAp[k], p = partialState.teacherApprovals[k];
+            if (!c || !p) { mergedState.teacherApprovals[k] = p || c; return; }
+            const cTs = Math.max(Number(c.approvedAt) || 0, Number(c.rejectedAt) || 0);
+            const pTs = Math.max(Number(p.approvedAt) || 0, Number(p.rejectedAt) || 0);
+            mergedState.teacherApprovals[k] = (pTs >= cTs) ? p : c;
+        });
     }
 
     // 🛡️ ANTI-REVERSION SERVER GUARD: Jangan biarkan state tersimpan di cloud kembali mengunci 1 modul jika tidak disetel
@@ -420,6 +438,7 @@ async function saveCloudSharedState(partialState) {
             partialState.activeExamModuleMode !== undefined ||
             partialState.visibleExamModules !== undefined ||
             partialState.cheatMaxTolerance !== undefined ||
+            partialState.cheatToleranceLimit !== undefined ||
             partialState.examTokenMode !== undefined ||
             partialState.examTokenCode !== undefined ||
             partialState.teacherApprovals !== undefined
@@ -692,6 +711,8 @@ async function _flushPendingRecordsInner(queue, options) {
                         if (Array.isArray(existingRows) && existingRows.some(row => {
                             const wq = (row && row.wrong_questions && typeof row.wrong_questions === 'object' && !Array.isArray(row.wrong_questions)) ? row.wrong_questions : {};
                             if (targetProof && wq.proofId && wq.proofId === targetProof) return true;
+                            const rowIsCheated = !!(wq.isCheated || (Number(r.score) === 0 && row.duration === 'Diskualifikasi'));
+                            if (!!r.isCheated !== rowIsCheated) return false;
                             const rMod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(wq.moduleId, row.id) : (wq.moduleId || 'modul_detektif_fakta');
                             return rMod === targetMod && !!wq.isRemedial === targetRem;
                         })) {

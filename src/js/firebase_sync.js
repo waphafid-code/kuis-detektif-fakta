@@ -313,6 +313,7 @@ function mapFirebaseRows(data) {
         records.push({
             id: key,
             submittedAt: Number(r.submitted_at) || 0,
+            timestamp: Number(wqObj.timestamp) || Number(r.submitted_at) || 0,
             name: r.student_name || 'Siswa',
             class: r.student_class || '-',
             score: Number(r.score) || 0,
@@ -328,7 +329,7 @@ function mapFirebaseRows(data) {
             moduleId: modId,
             moduleTitle: extractedModTitle || (typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : 'Misi Detektif Fakta'),
             submissionProofId: r.submission_proof_id || wqObj.proofId || key,
-            isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated),
+            isCheated: !!(r.is_cheated || r.isCheated || wqObj.isCheated || (Number(r.score) === 0 && r.duration === 'Diskualifikasi')),
             cheatReason: r.cheat_reason || r.cheatReason || wqObj.cheatReason || null,
             statusNote: r.status_note || r.statusNote || wqObj.statusNote || null,
             tabSwitchCount: Number(r.tab_switch_count ?? r.tabSwitchCount ?? wqObj.tabSwitchCount ?? 0) || 0,

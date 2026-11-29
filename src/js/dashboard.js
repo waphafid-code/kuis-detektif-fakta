@@ -1475,8 +1475,13 @@ function getPendingCheatApprovalItems() {
         const lk = locks[k];
         if (!lk || lk.status !== 'pending') return;
         const ap = approvals[k];
+        if (lk.lockId && ap) {
+            if (ap.approvedLockId === lk.lockId || ap.rejectedLockId === lk.lockId) return;
+            itemsMap.set(k, lk);
+            return;
+        }
         const lockTs = Number(lk.lockedAt) || 0;
-        const apTs = ap ? Math.max(Number(ap.approvedAt) || 0, Number(ap.rejectedAt) || 0) : 0;
+        const apTs = ap ? Math.max(Number(ap.approvedAt) || 0, Number(ap.rejectedAt) || 0, Number(ap.approvedForLockedAt) || 0, Number(ap.rejectedForLockedAt) || 0) : 0;
         if (ap && apTs >= lockTs) return;
         itemsMap.set(k, lk);
     });
@@ -1490,9 +1495,11 @@ function getPendingCheatApprovalItems() {
             const k = _buildApprovalKeySafe(r.name, r.class, modId);
             if (itemsMap.has(k)) return;
             const ap = approvals[k];
-            const recTs = Number(r.timestamp) || 0;
-            const apTs = ap ? Math.max(Number(ap.approvedAt) || 0, Number(ap.rejectedAt) || 0) : 0;
-            if (ap && apTs >= recTs) return;
+            const recProof = String(r.submissionProofId || r.id || '');
+            if (ap && recProof && Array.isArray(ap.clearedProofIds) && ap.clearedProofIds.includes(recProof)) return;
+            const recTs = Number(r.timestamp || r.submittedAt) || 0;
+            const apTs = ap ? Math.max(Number(ap.approvedAt) || 0, Number(ap.rejectedAt) || 0, Number(ap.approvedForLockedAt) || 0, Number(ap.rejectedForLockedAt) || 0) : 0;
+            if (ap && recTs > 0 && apTs >= recTs) return;
             itemsMap.set(k, {
                 key: k,
                 name: r.name,
@@ -1567,28 +1574,61 @@ async function approveStudentContinueQuiz(approvalKey, sName, sClass, modId) {
     }
     const key = approvalKey || _buildApprovalKeySafe(sName, sClass, modId);
     const nowTs = Date.now();
+    const cleanMod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(modId) : modId;
+    const matchFn = (r) => {
+        if (!r || !r.isCheated) return false;
+        const nOk = (typeof isNameEquivalent === 'function') ? isNameEquivalent(r.name, sName) : (String(r.name || '').trim().toLowerCase() === String(sName || '').trim().toLowerCase());
+        const cOk = (typeof isClassEquivalent === 'function') ? isClassEquivalent(r.class, sClass) : (String(r.class || '').replace(/\s+/g, '').toUpperCase() === String(sClass || '').replace(/\s+/g, '').toUpperCase());
+        const rMod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(r.moduleId, r.id, r.date) : (r.moduleId || 'modul_detektif_fakta');
+        return nOk && cOk && rMod === cleanMod;
+    };
+    const existingLocks = (typeof loadLocalCheatLocks === 'function') ? loadLocalCheatLocks() : {};
+    const prevLock = existingLocks[key] || {};
+    const prevLockTs = Number(prevLock.lockedAt) || 0;
+    const prevLockId = prevLock.lockId ? String(prevLock.lockId) : '';
+    let latestCheatRecTs = 0;
+    const clearedProofIds = [];
+    try {
+        (loadRecords() || []).forEach(r => {
+            if (matchFn(r)) {
+                latestCheatRecTs = Math.max(latestCheatRecTs, Number(r.timestamp || r.submittedAt) || 0);
+                const p = r.submissionProofId || r.id;
+                if (p) clearedProofIds.push(String(p));
+            }
+        });
+    } catch (e) { }
+    const targetLockTs = Math.max(prevLockTs, latestCheatRecTs);
+    // Hanya tambah offset +1 pada mode legacy tanpa lockId; dengan lockId pencocokan eksak tidak memicu cheat immunity bila jam mundur
+    const effectiveTs = (!prevLockId && targetLockTs > 0) ? Math.max(nowTs, targetLockTs + 1) : nowTs;
+
+    const existingAp = (typeof loadLocalTeacherApprovals === 'function') ? (loadLocalTeacherApprovals()[key] || {}) : {};
+    const mergedClearedProofs = Array.from(new Set([...(Array.isArray(existingAp.clearedProofIds) ? existingAp.clearedProofIds : []), ...clearedProofIds]));
+
     const approvalPayload = {
         key,
         name: sName,
         class: sClass,
         moduleId: modId,
         status: 'approved',
-        approvedAt: nowTs
+        approvedAt: effectiveTs,
+        approvedForLockedAt: targetLockTs,
+        ...(prevLockId ? { approvedLockId: prevLockId } : {}),
+        ...(mergedClearedProofs.length > 0 ? { clearedProofIds: mergedClearedProofs } : {}),
+        clearedCheatAt: effectiveTs
     };
     const resolvedLock = {
         key,
+        ...(prevLockId ? { lockId: prevLockId } : {}),
         name: sName,
         class: sClass,
         moduleId: modId,
         status: 'approved',
-        resolvedAt: nowTs
+        resolvedAt: effectiveTs
     };
 
     try {
-        const locks = (typeof loadLocalCheatLocks === 'function') ? loadLocalCheatLocks() : {};
-        const prevLock = locks[key] || {};
-        locks[key] = { ...prevLock, ...resolvedLock };
-        localStorage.setItem('quizmaster_cloud_cheat_locks', JSON.stringify(locks));
+        existingLocks[key] = { ...prevLock, ...resolvedLock };
+        localStorage.setItem('quizmaster_cloud_cheat_locks', JSON.stringify(existingLocks));
 
         const approvals = (typeof loadLocalTeacherApprovals === 'function') ? loadLocalTeacherApprovals() : {};
         approvals[key] = approvalPayload;
@@ -1597,14 +1637,6 @@ async function approveStudentContinueQuiz(approvalKey, sName, sClass, modId) {
 
     // Hapus catatan skor 0 diskualifikasi agar siswa tidak terblokir batas pengerjaan
     try {
-        const cleanMod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(modId) : modId;
-        const matchFn = (r) => {
-            if (!r || !r.isCheated) return false;
-            const nOk = (typeof isNameEquivalent === 'function') ? isNameEquivalent(r.name, sName) : (String(r.name || '').trim().toLowerCase() === String(sName || '').trim().toLowerCase());
-            const cOk = (typeof isClassEquivalent === 'function') ? isClassEquivalent(r.class, sClass) : (String(r.class || '').replace(/\s+/g, '').toUpperCase() === String(sClass || '').replace(/\s+/g, '').toUpperCase());
-            const rMod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(r.moduleId, r.id, r.date) : (r.moduleId || 'modul_detektif_fakta');
-            return nOk && cOk && rMod === cleanMod;
-        };
         const updated = loadRecords().filter(r => !matchFn(r));
         if (typeof syncLocalRecordsCache === 'function') {
             syncLocalRecordsCache(updated);
@@ -1657,26 +1689,32 @@ async function rejectStudentContinueQuiz(approvalKey, sName, sClass, modId) {
     }
     const key = approvalKey || _buildApprovalKeySafe(sName, sClass, modId);
     const nowTs = Date.now();
+    const locks = (typeof loadLocalCheatLocks === 'function') ? loadLocalCheatLocks() : {};
+    const prevLock = locks[key] || {};
+    const prevLockTs = Number(prevLock.lockedAt) || 0;
+    const prevLockId = prevLock.lockId ? String(prevLock.lockId) : '';
+    const effectiveTs = (!prevLockId && prevLockTs > 0) ? Math.max(nowTs, prevLockTs + 1) : nowTs;
     const rejectionPayload = {
         key,
         name: sName,
         class: sClass,
         moduleId: modId,
         status: 'rejected',
-        rejectedAt: nowTs
+        rejectedAt: effectiveTs,
+        rejectedForLockedAt: prevLockTs,
+        ...(prevLockId ? { rejectedLockId: prevLockId } : {})
     };
     const resolvedLock = {
         key,
+        ...(prevLockId ? { lockId: prevLockId } : {}),
         name: sName,
         class: sClass,
         moduleId: modId,
         status: 'rejected',
-        resolvedAt: nowTs
+        resolvedAt: effectiveTs
     };
 
     try {
-        const locks = (typeof loadLocalCheatLocks === 'function') ? loadLocalCheatLocks() : {};
-        const prevLock = locks[key] || {};
         locks[key] = { ...prevLock, ...resolvedLock };
         localStorage.setItem('quizmaster_cloud_cheat_locks', JSON.stringify(locks));
 
