@@ -628,7 +628,15 @@
 
             <div
                 style="background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.3); border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; text-align: left;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <div style="margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px dashed rgba(59,130,246,0.25);">
+                    <div id="dup-student-module" style="font-weight: 700; font-size: 0.9rem; color: var(--primary, #3b82f6); margin-bottom: 2px;">
+                        📚 Modul: -
+                    </div>
+                    <div style="font-size: 0.85rem; font-weight: 600; color: var(--text-primary, inherit);">
+                        👤 Nama: <span id="dup-card-student-name">-</span>
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; flex-wrap: wrap;">
                     <span class="modal-dup-class" id="dup-student-class">Kelas: -</span>
                     <span class="score-pill high" id="dup-student-score"
                         style="font-size: 0.85rem; padding: 3px 10px;">Skor: 0</span>
@@ -1894,6 +1902,7 @@
                                     Anti-Cheat:</label>
                                 <select id="setting-cheat-tolerance" onchange="saveCheatToleranceSetting()"
                                     class="form-select-modern" style="font-size: 0.85rem;">
+                                    <option value="-1">🔓 Nonaktif / Bebas (Tidak Kunci &amp; Tidak Diskualifikasi)</option>
                                     <option value="0">🔒 0 (Ketat Penuh: Pelanggaran Ke-1 Langsung Kunci)</option>
                                     <option value="1">1 Kali (Pelanggaran Ke-1 Mengunci Sesi)</option>
                                     <option value="2">2 Kali (Toleransi 1x, Ke-2 Kunci)</option>

@@ -420,7 +420,8 @@ function checkUnfinishedSession() {
             }
             const modId = elig.modId;
             const lockState = getStudentLockState(data.studentName, data.studentClass, modId);
-            if (lockState.status === 'pending' || lockState.status === 'rejected' || (data.isLockedForTeacherApproval && lockState.status !== 'approved')) {
+            const _acDisabled = (typeof isCheatToleranceDisabled === 'function') && isCheatToleranceDisabled();
+            if (!_acDisabled && (lockState.status === 'pending' || lockState.status === 'rejected' || (data.isLockedForTeacherApproval && lockState.status !== 'approved'))) {
                 studentName = data.studentName;
                 studentClass = data.studentClass;
                 showTeacherApprovalWaitModal(
@@ -657,8 +658,9 @@ function isCurrentStudentDemo() {
 window.isCurrentStudentDemo = isCurrentStudentDemo;
 
 // 🧪 Anti-cheat AKTIF juga di akun Demo secara default agar Guru dapat menguji penuh.
-// Hanya dilewati jika Guru mengaktifkan mode 'bypass' di pengaturan Dasbor Guru.
+// Dilewati bila Batas Pelanggaran DINONAKTIFKAN (-1) oleh Guru, atau Akun Demo diset ke mode 'bypass'.
 function shouldBypassAntiCheat() {
+    if (typeof isCheatToleranceDisabled === 'function' && isCheatToleranceDisabled()) return true;
     if (!isCurrentStudentDemo()) return false;
     try {
         return localStorage.getItem('quizmaster_demo_anticheat') === 'bypass';
@@ -1091,7 +1093,11 @@ function showTeacherApprovalWaitModal(name, cls, moduleId, reason, isRejected = 
     if (titleEl) titleEl.textContent = '🔒 Ujian Dikunci — Wajib Persetujuan Guru';
     if (reasonEl) reasonEl.textContent = `Penyebab: ${reason || 'Pelanggaran Anti-Cheat Berulang'}`;
     if (chancesEl) {
-        chancesEl.innerHTML = '• Status: <strong style="color: #fb7185;">Terkunci. Harap hubungi Guru</strong> untuk membuka kembali akses melalui Dasbor Guru.';
+        const waitModTitle = (typeof moduleTitleFor === 'function') ? moduleTitleFor(moduleId) : (moduleId || '-');
+        const safeMod = (typeof escapeHtml === 'function') ? escapeHtml(waitModTitle) : waitModTitle;
+        const safeNm = (typeof escapeHtml === 'function') ? escapeHtml(name || '-') : (name || '-');
+        const safeCl = (typeof escapeHtml === 'function') ? escapeHtml(cls || '-') : (cls || '-');
+        chancesEl.innerHTML = `• Modul: <strong>${safeMod}</strong> (${safeNm} · ${safeCl})<br>• Status: <strong style="color: #fb7185;">Terkunci. Harap hubungi Guru</strong> untuk membuka kembali akses melalui Dasbor Guru.`;
     }
     setCheatWarningLockUI(true, isRejected);
     if (modal) modal.classList.add('active');
@@ -1251,14 +1257,20 @@ function getCheatToleranceLimit() {
         if (typeof localStorage !== 'undefined') {
             const raw = localStorage.getItem('quizmaster_cheat_tolerance_limit');
             if (raw !== null && raw !== '') {
+                if (raw === '-1' || String(raw).trim().toLowerCase() === 'off') return -1;
                 const n = parseInt(raw, 10);
-                if (Number.isFinite(n)) return Math.max(0, Math.min(50, n));
+                if (Number.isFinite(n)) return n < 0 ? -1 : Math.min(50, n);
             }
         }
     } catch (e) { }
     return MAX_CHEAT_STRIKES;
 }
 window.getCheatToleranceLimit = getCheatToleranceLimit;
+
+function isCheatToleranceDisabled() {
+    return getCheatToleranceLimit() === -1;
+}
+window.isCheatToleranceDisabled = isCheatToleranceDisabled;
 
 function handleAntiCheatEvent(reason = 'Kecurangan / Aktivitas Terlarang', isCritical = false) {
     if (shouldBypassAntiCheat()) return; // Hanya dilewati bila Guru mengatur Akun Demo ke mode bypass QA
@@ -1360,6 +1372,7 @@ function resumeFromCheatWarning() {
 
 // 🚨 Anti-Cheating Handler (Immediate Disqualification setelah 3 Strike atau Pelanggaran Fatal)
 function triggerCheatPenalty(reason = 'Kecurangan / Buka Tab Lain') {
+    if (shouldBypassAntiCheat()) return;
     if (isCheatingTriggered || isQuizFinishing) return;
     if (!screens.quiz || !screens.quiz.classList.contains('active')) return;
 
@@ -2220,21 +2233,42 @@ async function initiateQuiz() {
         if (!canProceed) {
             if (typeof sfxWrong === 'function') sfxWrong();
             const prev = previousAttempts[0] || {};
+            let dupModTitle = prev.moduleTitle || '';
+            if (!dupModTitle && typeof QuizManager !== 'undefined' && typeof QuizManager.getAllModules === 'function') {
+                try {
+                    const allMods = await QuizManager.getAllModules();
+                    const matchedMod = Array.isArray(allMods) ? allMods.find(m => m && m.id === targetModId) : null;
+                    if (matchedMod && matchedMod.title) dupModTitle = matchedMod.title;
+                } catch (e) { }
+            }
+            if (!dupModTitle) {
+                dupModTitle = (typeof moduleTitleFor === 'function') ? moduleTitleFor(targetModId) : (targetModId || 'Misi Detektif Fakta');
+            }
             const dupModal = document.getElementById('already-submitted-modal');
             if (dupModal) {
                 const elTitle = document.getElementById('dup-modal-title') || dupModal.querySelector('.modal-dup-title');
-                const elName = document.getElementById('dup-student-name');
+                const elMod = document.getElementById('dup-student-module');
+                const elCardName = document.getElementById('dup-card-student-name');
                 const elClass = document.getElementById('dup-student-class');
                 const elScore = document.getElementById('dup-student-score');
                 const elMeta = document.getElementById('dup-student-meta');
                 const pDesc = document.getElementById('dup-modal-desc') || dupModal.querySelector('p');
                 const pRule = document.getElementById('dup-modal-rule-note');
                 if (elTitle) elTitle.textContent = blockTitle;
-                if (elName) elName.textContent = name;
+                if (elMod) elMod.textContent = `📚 Modul: ${dupModTitle}`;
+                if (elCardName) elCardName.textContent = name;
                 if (elClass) elClass.textContent = `Kelas: ${cls}`;
                 if (elScore) elScore.textContent = `Nilai Terbaik: ${bestScore} / 100 (${attemptCount}x Pengumpulan)`;
-                if (elMeta) elMeta.textContent = `Waktu Submit: ${prev.time || '-'}, ${prev.date || ''} · Durasi: ${prev.duration || '-'}`;
-                if (pDesc && blockMessage) pDesc.textContent = blockMessage;
+                const proofSuffix = prev.submissionProofId ? ` · ID Bukti: ${prev.submissionProofId}` : '';
+                if (elMeta) elMeta.textContent = `Waktu Submit: ${prev.time || '-'}, ${prev.date || ''} · Durasi: ${prev.duration || '-'}${proofSuffix}`;
+                if (pDesc) {
+                    const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s => String(s || ''));
+                    const bodyText = blockMessage ? esc(blockMessage) : `Anda sudah pernah menyelesaikan dan mengirimkan jawaban untuk modul <strong>${esc(dupModTitle)}</strong> sebelumnya:`;
+                    pDesc.innerHTML = `Halo <strong id="dup-student-name" style="color: var(--accent);">${esc(name)}</strong> — <strong>${esc(dupModTitle)}</strong>.<br>${bodyText}`;
+                } else {
+                    const elName = document.getElementById('dup-student-name');
+                    if (elName) elName.textContent = name;
+                }
                 if (pRule) {
                     pRule.innerHTML = blockRuleNote
                         ? `<em>${typeof escapeHtml === 'function' ? escapeHtml(blockRuleNote) : blockRuleNote}</em>`

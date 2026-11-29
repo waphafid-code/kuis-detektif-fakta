@@ -2023,12 +2023,17 @@ window.initActiveExamModuleUi = initActiveExamModuleUi;
 // 🚨 PENGATURAN BATAS TOLERANSI ANTI-CHEAT OLEH GURU
 const CHEAT_TOLERANCE_KEY = 'quizmaster_cheat_tolerance_limit';
 
+function _normalizeCheatToleranceVal(raw) {
+    if (raw === -1 || raw === '-1' || String(raw || '').trim().toLowerCase() === 'off') return -1;
+    const parsed = parseInt(raw, 10);
+    return Number.isFinite(parsed) ? Math.max(0, Math.min(50, parsed)) : 3;
+}
+
 function loadCheatToleranceSetting() {
     try {
         const raw = localStorage.getItem(CHEAT_TOLERANCE_KEY);
         if (raw === null || raw === '') return 3;
-        const parsed = parseInt(raw, 10);
-        return Number.isFinite(parsed) ? Math.max(0, Math.min(50, parsed)) : 3;
+        return _normalizeCheatToleranceVal(raw);
     } catch (e) {
         return 3;
     }
@@ -2036,8 +2041,8 @@ function loadCheatToleranceSetting() {
 window.loadCheatToleranceSetting = loadCheatToleranceSetting;
 
 function syncCheatToleranceUi(limitVal) {
-    const val = (typeof limitVal === 'number' && Number.isFinite(limitVal))
-        ? Math.max(0, Math.min(50, limitVal))
+    const val = (limitVal !== undefined && limitVal !== null && limitVal !== '')
+        ? _normalizeCheatToleranceVal(limitVal)
         : loadCheatToleranceSetting();
     const sel = document.getElementById('setting-cheat-tolerance');
     const inp = document.getElementById('input-custom-cheat-tolerance');
@@ -2060,12 +2065,12 @@ function syncCheatToleranceUi(limitVal) {
             sel.value = String(val);
         }
     }
-    if (inp) inp.value = String(val);
+    if (inp) inp.value = (val === -1) ? '' : String(val);
 }
 window.syncCheatToleranceUi = syncCheatToleranceUi;
 
 function _commitCheatTolerance(val) {
-    const clamped = Math.max(0, Math.min(50, parseInt(val, 10) || 0));
+    const clamped = _normalizeCheatToleranceVal(val);
     try { localStorage.setItem(CHEAT_TOLERANCE_KEY, String(clamped)); } catch (e) { }
     syncCheatToleranceUi(clamped);
     const msg = document.getElementById('cheat-tolerance-saved-msg');
@@ -2079,10 +2084,12 @@ function _commitCheatTolerance(val) {
     }
     if (typeof showToast === 'function') {
         showToast(
-            clamped === 0
-                ? '🔒 Toleransi 0: Pelanggaran ke-1 langsung mengunci kuis (Wajib Persetujuan Guru)!'
-                : `🛡️ Batas toleransi anti-cheat diatur ke ${clamped} kali pelanggaran!`,
-            '🚨'
+            clamped === -1
+                ? '🔓 Batas pelanggaran Anti-Cheat DINONAKTIFKAN: siswa bebas tanpa kunci & tanpa perlu izin guru!'
+                : (clamped === 0
+                    ? '🔒 Toleransi 0: Pelanggaran ke-1 langsung mengunci kuis (Wajib Persetujuan Guru)!'
+                    : `🛡️ Batas toleransi anti-cheat diatur ke ${clamped} kali pelanggaran!`),
+            clamped === -1 ? '🔓' : '🚨'
         );
     }
 }

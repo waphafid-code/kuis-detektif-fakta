@@ -1351,9 +1351,12 @@ function applyCloudSharedStateToLocal(state) {
             }
         }
 
-        // 2c. Sinkronisasi Batas Toleransi Anti-Cheat
+        // 2c. Sinkronisasi Batas Toleransi Anti-Cheat (-1 / 'off' = Nonaktif)
         if (state.cheatToleranceLimit !== undefined && state.cheatToleranceLimit !== null) {
-            const tol = Math.max(0, Math.min(50, parseInt(state.cheatToleranceLimit, 10) || 0));
+            const rawTol = state.cheatToleranceLimit;
+            const tol = (rawTol === -1 || rawTol === '-1' || String(rawTol).trim().toLowerCase() === 'off')
+                ? -1
+                : Math.max(0, Math.min(50, parseInt(rawTol, 10) || 0));
             localStorage.setItem('quizmaster_cheat_tolerance_limit', String(tol));
             if (typeof syncCheatToleranceUi === 'function') syncCheatToleranceUi(tol);
         }

@@ -486,4 +486,62 @@ test('Custom timer input & Custom multi-module selection filter & sync cleanly',
     assert(aiCode.includes("if (activeExamMode === 'custom')"), 'ai_studio.js initModulesCatalog must filter by custom visible modules');
 });
 
+test('Disable cheat tolerance (-1 / Nonaktif) bypasses anti-cheat locks and survives cloud sync', () => {
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const dashHtml = fs.readFileSync(path.join(__dirname, 'kuis_interaktif_dasbor_guru.html'), 'utf8');
+    assert(html.includes('value="-1"'), 'index.html #setting-cheat-tolerance must include -1 (Nonaktif) option');
+
+    // Proof modal must expose module & student name cleanly in both HTML files
+    for (const [label, srcHtml] of [['index.html', html], ['kuis_interaktif_dasbor_guru.html', dashHtml]]) {
+        assert(srcHtml.includes('id="dup-student-module"'), `${label}: #already-submitted-modal must include #dup-student-module`);
+        assert(srcHtml.includes('id="dup-card-student-name"'), `${label}: #already-submitted-modal must include #dup-card-student-name`);
+    }
+
+    // Load audio + dashboard in sandbox to verify -1 doesn't get clamped to 0
+    const audioCode = fs.readFileSync(path.join(__dirname, 'js', 'audio.js'), 'utf8');
+    const dashCode = fs.readFileSync(path.join(__dirname, 'js', 'dashboard.js'), 'utf8');
+    const store = {};
+    const sb = {
+        console: { log() {}, warn() {}, error() {} },
+        localStorage: { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
+        sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+        document: { getElementById: () => null, addEventListener() {}, querySelectorAll: () => [] },
+        navigator: {},
+        setTimeout: () => 0,
+        clearTimeout() {},
+        addEventListener() {}
+    };
+    sb.window = sb;
+    vm.runInContext(audioCode, vm.createContext(sb));
+    vm.runInContext(dashCode, sb);
+    sb.applyCloudSharedStateToLocal({ cheatToleranceLimit: -1 });
+    assert.strictEqual(store['quizmaster_cheat_tolerance_limit'], '-1', 'Cloud sync must preserve -1 instead of clamping to 0');
+    assert.strictEqual(sb.loadCheatToleranceSetting(), -1, 'loadCheatToleranceSetting must return -1 when disabled');
+
+    // Regular student (non-demo) with limit = -1 must never lock or trigger penalty
+    const envOff = createFakeDomSandbox({ studentName: 'SISWA REGULER', studentClass: 'X E 1' });
+    envOff.sandbox.localStorage.setItem('quizmaster_cheat_tolerance_limit', '-1');
+    assert.strictEqual(envOff.sandbox.getCheatToleranceLimit(), -1, 'getCheatToleranceLimit must return -1');
+    assert.strictEqual(envOff.sandbox.shouldBypassAntiCheat(), true, 'shouldBypassAntiCheat must return true when tolerance is disabled (-1)');
+
+    envOff.doc.hidden = true;
+    envOff.doc.visibilityState = 'hidden';
+    envOff.emitDoc('visibilitychange');
+    envOff.advanceTime(2000);
+    envOff.emitWin('keydown', { key: 'PrintScreen', code: 'PrintScreen', keyCode: 44 });
+    envOff.advanceTime(2000);
+    envOff.emitDoc('copy');
+    assert(!envOff.warningModal.classList.contains('active'), 'Warning modal must NOT appear when cheat tolerance is disabled');
+    assert(!envOff.cheatModal.classList.contains('active'), 'Penalty modal must NOT appear when cheat tolerance is disabled');
+    assert.strictEqual(envOff.savedRecords.length, 0, 'Disqualification record must NOT be saved when disabled');
+    assert.strictEqual(vm.runInContext('cheatStrikes', envOff.sandbox), 0, 'No cheat strikes may accumulate when disabled');
+});
+
+test('Already-submitted modal displays module title and preserves student name without wiping DOM', async () => {
+    const qeCode = fs.readFileSync(path.join(__dirname, 'js', 'quiz_engine.js'), 'utf8');
+    assert(qeCode.includes("getElementById('dup-student-module')"), 'quiz_engine.js must populate #dup-student-module');
+    assert(qeCode.includes("getElementById('dup-card-student-name')"), 'quiz_engine.js must populate #dup-card-student-name');
+    assert(!qeCode.includes('if (pDesc && blockMessage) pDesc.textContent = blockMessage;'), 'quiz_engine.js must NOT wipe #dup-student-name via pDesc.textContent');
+});
+
 runQueuedTests();
