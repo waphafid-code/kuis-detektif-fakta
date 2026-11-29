@@ -1692,6 +1692,16 @@ async function syncWithBackend(showFeedback = false) {
             if (typeof flushPendingRecords === 'function') {
                 flushPendingRecords();
             }
+            if (typeof rescueLocalUnsyncedRecords === 'function') {
+                rescueLocalUnsyncedRecords().then(rescuedCount => {
+                    if (rescuedCount > 0) {
+                        if (typeof showToast === 'function') {
+                            showToast(`🆘 ${rescuedCount} nilai tersimpan lokal di perangkat berhasil diselamatkan ke Cloud!`, '☁️');
+                        }
+                        setTimeout(() => syncWithBackend(false), 1200);
+                    }
+                }).catch(() => { });
+            }
 
             initSupabaseRealtime();
             if (typeof initFirebaseRealtime === 'function') {

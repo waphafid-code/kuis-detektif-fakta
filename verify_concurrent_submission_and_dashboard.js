@@ -171,10 +171,37 @@ function testMergeRecordsClassNormalization() {
     console.log('✅ Test 3 PASS: Normalisasi kelas mergeRecordsList mencegah duplikasi/fragmentasi record.');
 }
 
+async function testTeacherSyncRescuesLocalEmergencyBackup() {
+    let rescuedCalled = 0;
+    const win = { addEventListener: () => {}, dispatchEvent: () => {}, location: { hostname: '' } };
+    win.window = win;
+    const ctx = vm.createContext({
+        window: win,
+        document: { getElementById: () => null, addEventListener: () => {} },
+        localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        navigator: { onLine: true },
+        fetchFirebaseRecords: async () => [],
+        fetchCloudSharedState: async () => null,
+        fetch: async () => ({ ok: true, status: 200, json: async () => [] }),
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        console, Date, Math, JSON, Set, Map, Array, Object, String, Number, Boolean, Promise, Error
+    });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/storage.js'), 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/audio.js'), 'utf8'), ctx);
+    ctx.isTeacherSyncContext = () => true;
+    ctx.rescueLocalUnsyncedRecords = async () => { rescuedCalled++; return 0; };
+    await ctx.syncWithBackend(true);
+    assert.strictEqual(rescuedCalled, 1, 'syncWithBackend pada Dasbor Guru wajib memanggil rescueLocalUnsyncedRecords untuk menyelamatkan data lokal yang tertinggal di HP Guru');
+    console.log('✅ Test 4 PASS: syncWithBackend otomatis menyelamatkan emergency backup lokal dari perangkat guru.');
+}
+
 (async () => {
     await testConcurrentSupabaseRetryAndProofConsistency();
     await testDashboardDeltaOverlapAndTrailingCooldown();
     testMergeRecordsClassNormalization();
+    await testTeacherSyncRescuesLocalEmergencyBackup();
     console.log('ALL CONCURRENT & DASHBOARD REALTIME TESTS PASSED!');
 })().catch(err => {
     console.error('❌ FAIL:', err);
