@@ -134,13 +134,13 @@ async function initModulesCatalog() {
 
     if (filterSelect) {
         const existingFilterVals = Array.from(filterSelect.options || []).map(o => o.value);
-        const targetFilterVals = ['all', ...modules.map(m => m.id)];
+        const targetFilterVals = ['all', ...mergedModules.map(m => m.id)];
         const isFilterIdentical = existingFilterVals.length === targetFilterVals.length &&
             existingFilterVals.every((val, idx) => val === targetFilterVals[idx]);
 
         if (!isFilterIdentical) {
             let opts = '<option value="all">📊 Komparasi 2 Modul (Lengkap)</option>';
-            modules.forEach(m => {
+            mergedModules.forEach(m => {
                 opts += `<option value="${m.id}">${m.icon || '📚'} ${m.title}</option>`;
             });
             filterSelect.innerHTML = opts;

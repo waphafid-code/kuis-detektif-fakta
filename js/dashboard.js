@@ -1612,6 +1612,24 @@ async function approveStudentContinueQuiz(approvalKey, sName, sClass, modId) {
             if (typeof window !== 'undefined') window.__quizRecordsMemCache = updated;
             localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
         }
+        // Bersihkan juga catatan diskualifikasi tertunda di antrean outbox & cadangan darurat
+        try {
+            const pendKey = (typeof PENDING_SYNC_KEY !== 'undefined') ? PENDING_SYNC_KEY : 'quizmaster_pending_sync_records_v1';
+            const pendRaw = JSON.parse(localStorage.getItem(pendKey) || '[]');
+            if (Array.isArray(pendRaw)) {
+                const pendFiltered = pendRaw.filter(it => !(it && it.record && matchFn(it.record)));
+                if (pendFiltered.length !== pendRaw.length) {
+                    localStorage.setItem(pendKey, JSON.stringify(pendFiltered));
+                }
+            }
+            const emergRaw = JSON.parse(localStorage.getItem('quizmaster_emergency_backup_records') || '[]');
+            if (Array.isArray(emergRaw)) {
+                const emergFiltered = emergRaw.filter(r => !matchFn(r));
+                if (emergFiltered.length !== emergRaw.length) {
+                    localStorage.setItem('quizmaster_emergency_backup_records', JSON.stringify(emergFiltered));
+                }
+            }
+        } catch (e) { }
     } catch (e) { }
 
     if (typeof saveCloudSharedState === 'function') {

@@ -159,7 +159,8 @@ window.stripOptionLetterPrefix = stripOptionLetterPrefix;
 function computeSessionChecksum(data) {
     const strikePart = Object.prototype.hasOwnProperty.call(data, 'cheatStrikes') ? `:${Math.max(0, Number(data.cheatStrikes) || 0)}` : '';
     const lockPart = data.isLockedForTeacherApproval ? ':LOCKED_APPROVAL' : '';
-    const payload = `${data.studentName || ''}:${data.studentClass || ''}:${data.score || 0}:${data.currentQ || 0}:${data.quizStartTime || 0}:${(data.shuffledQuizOrder || []).join(',')}:${data.earnedPointsTotal || 0}:${data.totalPossiblePoints || 0}${strikePart}${lockPart}:QM_SALT_INTEGRITY_2026`;
+    const remPart = data.remedialSourceRecord ? `:REM_${Number(data.remedialSourceRecord.score) || 0}` : '';
+    const payload = `${data.studentName || ''}:${data.studentClass || ''}:${data.score || 0}:${data.currentQ || 0}:${data.quizStartTime || 0}:${(data.shuffledQuizOrder || []).join(',')}:${data.earnedPointsTotal || 0}:${data.totalPossiblePoints || 0}${strikePart}${lockPart}${remPart}:QM_SALT_INTEGRITY_2026`;
     let hash = 0;
     for (let i = 0; i < payload.length; i++) {
         hash = ((hash << 5) - hash) + payload.charCodeAt(i);
@@ -168,9 +169,60 @@ function computeSessionChecksum(data) {
     return hash.toString(36);
 }
 
+function initLiveTopicProgress(existingDetailedAnswers) {
+    const tryoutMeta = {
+        M1: { code: 'M1', title: 'Literasi Digital & Ekosistem Periksa Fakta', icon: '🕵️' },
+        M2: { code: 'M2', title: 'Web Browser, Search Engine, & Manajemen Konten', icon: '🌐' },
+        M3: { code: 'M3', title: 'Digitalisasi Budaya, Profesi Informatika, & HKI', icon: '🏛️' },
+        M4: { code: 'M4', title: 'Etika, Privasi, dan Keamanan Digital', icon: '🛡️' },
+        M5: { code: 'M5', title: 'Infrastruktur Jaringan Komputer & Keamanan Siber', icon: '⚡' },
+        M6: { code: 'M6', title: 'Aplikasi Perkantoran (MS Word, Mail Merge, & MS Excel)', icon: '📊' }
+    };
+    window.TRYOUT_TOPICS_META = tryoutMeta;
+    window.liveTopicProgress = {};
+    Object.keys(tryoutMeta).forEach(k => {
+        window.liveTopicProgress[k] = {
+            code: k,
+            title: tryoutMeta[k].title,
+            icon: tryoutMeta[k].icon,
+            correct: 0,
+            total: 0,
+            earnedPoints: 0,
+            maxPoints: 0,
+            score: 0
+        };
+    });
+    if (Array.isArray(existingDetailedAnswers)) {
+        existingDetailedAnswers.forEach((ans, origIdx) => {
+            if (!ans || typeof ans !== 'object') return;
+            const q = (Array.isArray(quizData) && quizData[origIdx]) || {};
+            const tCode = ans.topicCode || q.topicCode || null;
+            if (tCode && window.liveTopicProgress[tCode]) {
+                const prog = window.liveTopicProgress[tCode];
+                prog.total += 1;
+                prog.maxPoints += Number(ans.maxPoints) || Number(q.points) || 5;
+                prog.earnedPoints += Number(ans.pointsEarned) || 0;
+                if (ans.isCorrect) prog.correct += 1;
+                prog.score = prog.maxPoints > 0 ? Math.round((prog.earnedPoints / prog.maxPoints) * 100) : 0;
+            }
+        });
+    }
+}
+
 function saveCurrentQuizSession() {
     if (!screens.quiz || !screens.quiz.classList.contains('active') || (isCheatingTriggered && !isLockedForTeacherApproval)) return;
     try {
+        const slimRemSource = (isRemedialSession && remedialSourceRecord && typeof remedialSourceRecord === 'object')
+            ? {
+                name: remedialSourceRecord.name || studentName,
+                class: remedialSourceRecord.class || studentClass,
+                moduleId: remedialSourceRecord.moduleId || (currentActiveModule ? currentActiveModule.id : ''),
+                score: Number(remedialSourceRecord.score) || 0,
+                originalScore: remedialSourceRecord.originalScore ?? null,
+                submissionProofId: remedialSourceRecord.submissionProofId || null,
+                timestamp: remedialSourceRecord.timestamp || null
+            }
+            : null;
         const sessionData = {
             studentName,
             studentClass,
@@ -188,6 +240,7 @@ function saveCurrentQuizSession() {
             totalPossiblePoints,
             sessionHintsUsedCount,
             isRemedialSession,
+            remedialSourceRecord: slimRemSource,
             cheatStrikes: Math.max(0, Number(cheatStrikes) || 0),
             isLockedForTeacherApproval: !!isLockedForTeacherApproval,
             lockReason: lastCheatLockReason || ''
@@ -313,10 +366,31 @@ async function restoreQuizSession() {
         totalPossiblePoints = data.totalPossiblePoints !== undefined ? data.totalPossiblePoints : (quizData.length * 5);
         sessionHintsUsedCount = data.sessionHintsUsedCount !== undefined ? data.sessionHintsUsedCount : 0;
         isRemedialSession = !!data.isRemedialSession;
+        window.isRemedialSession = isRemedialSession;
+        remedialSourceRecord = (isRemedialSession && data.remedialSourceRecord) ? data.remedialSourceRecord : null;
+        window.remedialSourceRecord = remedialSourceRecord;
+        initLiveTopicProgress(detailedAnswers);
+
+        const remInd = document.getElementById('quiz-remedial-indicator');
+        const remTxt = document.getElementById('quiz-remedial-text');
+        if (remInd) remInd.style.display = isRemedialSession ? 'flex' : 'none';
+        if (remTxt && isRemedialSession) {
+            const prevSc = remedialSourceRecord ? (Number(remedialSourceRecord.score) || 0) : 0;
+            remTxt.textContent = `Remedial modul: ${quizData.length} soal (nilai sebelumnya ${prevSc}, target KKM 80)`;
+        }
+
+        // Majukan ke nomor pertama yang belum diperiksa agar refresh sesudah "Periksa Jawaban" tidak menghitung skor dua kali
+        while (currentQ < shuffledQuizOrder.length && detailedAnswers[shuffledQuizOrder[currentQ]]) {
+            currentQ++;
+        }
 
         document.getElementById('display-name').textContent = studentName;
         document.getElementById('display-class').textContent = studentClass;
 
+        if (currentQ >= shuffledQuizOrder.length) {
+            finishQuiz();
+            return;
+        }
         switchScreen('quiz');
         loadQuestion(currentQ);
         broadcastExamTabLock();
@@ -1953,28 +2027,7 @@ async function initiateQuiz() {
         detailedAnswers = new Array(quizData.length).fill(null);
 
         // 🎯 Inisialisasi Akumulasi Poin Real-Time per Materi (Tryout 60 Soal)
-        const tryoutMeta = {
-            M1: { code: 'M1', title: 'Literasi Digital & Ekosistem Periksa Fakta', icon: '🕵️' },
-            M2: { code: 'M2', title: 'Web Browser, Search Engine, & Manajemen Konten', icon: '🌐' },
-            M3: { code: 'M3', title: 'Digitalisasi Budaya, Profesi Informatika, & HKI', icon: '🏛️' },
-            M4: { code: 'M4', title: 'Etika, Privasi, dan Keamanan Digital', icon: '🛡️' },
-            M5: { code: 'M5', title: 'Infrastruktur Jaringan Komputer & Keamanan Siber', icon: '⚡' },
-            M6: { code: 'M6', title: 'Aplikasi Perkantoran (MS Word, Mail Merge, & MS Excel)', icon: '📊' }
-        };
-        window.TRYOUT_TOPICS_META = tryoutMeta;
-        window.liveTopicProgress = {};
-        Object.keys(tryoutMeta).forEach(k => {
-            window.liveTopicProgress[k] = {
-                code: k,
-                title: tryoutMeta[k].title,
-                icon: tryoutMeta[k].icon,
-                correct: 0,
-                total: 0,
-                earnedPoints: 0,
-                maxPoints: 0,
-                score: 0
-            };
-        });
+        initLiveTopicProgress();
         TIMER_MAX = loadTimerSetting();
 
         // 🖥️ Kunci Layar Penuh Otomatis jika Mode Wajib Aktif (Kecuali Akun Demo)
@@ -2767,6 +2820,8 @@ function checkAnswer(isAutoTimeout = false) {
         const origQIdx = shuffledQuizOrder[currentQ];
         const data = quizData[origQIdx];
         if (!data) return;
+        // 🛡️ Anti double-scoring: nomor yang sudah memiliki snapshot di detailedAnswers tidak boleh dihitung ulang
+        if (Array.isArray(detailedAnswers) && detailedAnswers[origQIdx]) return;
 
         // ID modul harus berada dalam scope checkAnswer karena dipakai saat
         // menyimpan topicCode/topicName. Sebelumnya variabel ini hanya lokal
@@ -4140,7 +4195,7 @@ async function confirmRemedialStart() {
             moduleSelect.value = targetMod;
         }
         if (window.QuizManager) {
-            QuizManager.setActiveModuleId(targetMod, true);
+            QuizManager.setActiveModuleId(targetMod, false);
         }
         try { sessionStorage.setItem('user_chosen_module_id', targetMod); } catch (e) { }
     }
@@ -4297,9 +4352,16 @@ async function executeRemedialSession() {
         return;
     }
 
-    // Pastikan referensi master pertanyaan lengkap
+    const remModId = (currentActiveModule && currentActiveModule.id) || (rec && rec.moduleId) || _activeVaultModuleId();
+
+    // Pastikan referensi master pertanyaan lengkap & kunci jawaban tetap tersedia bila soal berasal dari vault
     if (!remedialOriginalQuestions || remedialOriginalQuestions.length === 0) {
-        remedialOriginalQuestions = [...quizData];
+        remedialOriginalQuestions = (quizData || []).map((q, qIdx) => {
+            if (!q || typeof q !== 'object') return q;
+            const restoredAns = (q.answer !== undefined) ? q.answer : getAnswerFromVault(q, qIdx);
+            const restoredExp = q.explanation || getExplanationFromVault(q, qIdx);
+            return { ...q, ...(restoredAns !== null && restoredAns !== undefined ? { answer: restoredAns } : {}), explanation: restoredExp };
+        });
         window.remedialOriginalQuestions = remedialOriginalQuestions;
     }
 
@@ -4310,7 +4372,14 @@ async function executeRemedialSession() {
     } else {
         // Filter HANYA butir soal yang sebelumnya dijawab salah
         filteredQuestions = rec.wrongQuestions
-            .map(origIdx => remedialOriginalQuestions[origIdx])
+            .map(origIdx => {
+                const q = remedialOriginalQuestions[origIdx];
+                if (!q || typeof q !== 'object') return null;
+                if (q.answer !== undefined) return q;
+                const ans = getAnswerFromVault(q, origIdx);
+                const exp = q.explanation || getExplanationFromVault(q, origIdx);
+                return { ...q, ...(ans !== null && ans !== undefined ? { answer: ans } : {}), explanation: exp };
+            })
             .filter(q => q && typeof q === 'object');
     }
 
@@ -4322,8 +4391,8 @@ async function executeRemedialSession() {
     // Set state kuis ke mode remedial
     isRemedialSession = true;
     window.isRemedialSession = true;
-    // 🛡️ SECURITY: Pindahkan kunci jawaban remedial ke vault privat & bersihkan window.quizData
-    quizData = vaultAnswers(filteredQuestions);
+    // 🛡️ SECURITY: Pindahkan kunci jawaban remedial ke vault privat modul aktif
+    quizData = vaultAnswers(filteredQuestions, remModId);
     window.quizData = quizData;
 
     isQuizFinishing = false;
