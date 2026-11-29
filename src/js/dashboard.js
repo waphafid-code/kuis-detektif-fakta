@@ -5935,11 +5935,47 @@ function exportTeacherPDF() {
     }
 }
 
-function exportStudentPDF() {
-    sfxClick();
+function downloadFallbackHtmlProof(snap) {
+    if (!snap || typeof document === 'undefined' || typeof Blob === 'undefined') return false;
+    try {
+        const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const safeMod = String(snap.moduleTitle || snap.moduleId || 'Kuis').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 28);
+        const safeClass = String(snap.cls || 'XE').replace(/\s+/g, '_');
+        const safeName = String(snap.name || 'Siswa').replace(/\s+/g, '_');
+        const statusText = snap.isPassed ? `LULUS (KKM >= ${snap.kkm})` : `PERLU REMEDIAL (KKM ${snap.kkm})`;
+        const nowStr = new Date().toLocaleString('id-ID');
+        const htmlDoc = `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Bukti Nilai - ${esc(snap.moduleTitle)} - ${esc(snap.name)}</title><style>body{font-family:Arial,sans-serif;background:#f8fafc;color:#0f172a;padding:24px;max-width:720px;margin:auto} .card{background:#fff;border:2px solid #cbd5e1;border-radius:16px;padding:24px} .hdr{background:#0f172a;color:#22d3ee;padding:16px;border-radius:12px;margin-bottom:18px} .score{font-size:42px;font-weight:900;color:${snap.isPassed ? '#059669' : '#dc2626'}} .mod{font-size:18px;font-weight:900;color:#1e293b;margin:6px 0} table{width:100%;border-collapse:collapse;margin-top:14px} td{padding:8px;border:1px solid #e2e8f0}</style></head><body><div class="card"><div class="hdr"><h2 style="margin:0">BUKTI RESMI RAPOR HASIL UJIAN</h2><div>SMAN 4 Padang • Guru: Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.</div></div><div class="score">SKOR AKHIR: ${esc(snap.score)}</div><div class="mod">MODUL: ${esc(snap.moduleTitle)}</div><div>Status: <strong>${esc(statusText)}</strong></div><table><tr><td><strong>Nama Siswa</strong></td><td>${esc(snap.name)}</td></tr><tr><td><strong>Kelas</strong></td><td>${esc(snap.cls)}</td></tr><tr><td><strong>Nomor Bukti</strong></td><td><code>${esc(snap.proofId)}</code></td></tr><tr><td><strong>Waktu Selesai</strong></td><td>${esc(nowStr)}</td></tr></table></div></body></html>`;
+        const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Bukti_Ujian_${safeMod}_${safeClass}_${safeName}.html`;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            if (a.parentNode) document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }, 1500);
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function exportStudentPDF(options) {
+    const opts = (options && typeof options === 'object') ? options : {};
+    const isAuto = !!opts.isAutoDownload;
+    if (!isAuto) sfxClick();
     if (!window.jspdf || !window.jspdf.jsPDF) {
-        showToast('Pustaka PDF sedang dimuat. Coba lagi dalam beberapa detik...', '⚠️');
-        return;
+        const snapFallback = (window.RaporExcel && window.RaporExcel.buildSnapshot) ? window.RaporExcel.buildSnapshot() : null;
+        if (snapFallback && downloadFallbackHtmlProof(snapFallback)) {
+            if (typeof sfxCorrect === 'function' && !isAuto) sfxCorrect();
+            showToast('📥 Bukti Rapor Nilai (.html) otomatis diunduh ke perangkat Anda!', '📄');
+            return true;
+        }
+        if (!isAuto) showToast('Pustaka PDF sedang dimuat. Coba lagi dalam beberapa detik...', '⚠️');
+        return false;
     }
 
     try {
@@ -5955,6 +5991,7 @@ function exportStudentPDF() {
         const maxStreak = snap.maxStreak;
 
         const modTitle = snap.moduleTitle;
+        const safeModSlug = String(modTitle || snap.moduleId || 'Kuis').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
         const proofId = snap.proofId;
 
         // 1. Header Banner
@@ -6036,10 +6073,10 @@ function exportStudentPDF() {
             doc.text('Status Cloud   : Terverifikasi Aman di Peladen Sekolah (Supabase)', 20, 128);
             doc.text(`Nomor Bukti    : ${proofId}`, 20, 134);
 
-            doc.save(`Bukti_Ujian_${(studentClass || 'XE').replace(/\s+/g, '_')}_${(studentName || 'Siswa').replace(/\s+/g, '_')}.pdf`);
-            if (typeof sfxSuccess === 'function') sfxSuccess();
-            showToast('Bukti Tanda Terima Ujian Resmi berhasil diunduh! 📄', '✅');
-            return;
+            doc.save(`Bukti_Ujian_${safeModSlug}_${(studentClass || 'XE').replace(/\s+/g, '_')}_${(studentName || 'Siswa').replace(/\s+/g, '_')}.pdf`);
+            if (!isAuto && typeof sfxSuccess === 'function') sfxSuccess();
+            showToast(isAuto ? `📥 Bukti Rapor (${modTitle}) otomatis terunduh!` : 'Bukti Tanda Terima Ujian Resmi berhasil diunduh! 📄', '✅');
+            return true;
         }
 
         // 3. Question Details Table (Dengan Pembahasan, Penjelasan Edukatif & Tingkat Kesulitan)
@@ -6101,13 +6138,15 @@ function exportStudentPDF() {
             doc.text(`Halaman ${p} dari ${totalPages}`, 196, 290, { align: 'right' });
         }
 
-        const fileName = `Rapor_Kuis_${studentClass.replace(/ /g, '_')}_${studentName.replace(/ /g, '_')}.pdf`;
+        const fileName = `Rapor_Kuis_${safeModSlug}_${studentClass.replace(/ /g, '_')}_${studentName.replace(/ /g, '_')}.pdf`;
         doc.save(fileName);
-        sfxCorrect();
-        showToast('Rapor nilai PDF Anda berhasil diunduh!', '📑');
+        if (!isAuto) sfxCorrect();
+        showToast(isAuto ? `📥 Rapor PDF (${modTitle}) otomatis terunduh!` : 'Rapor nilai PDF Anda berhasil diunduh!', '📑');
+        return true;
     } catch (err) {
-        sfxWrong();
+        if (!isAuto) sfxWrong();
         showToast('Gagal membuat PDF rapor: ' + err.message, '❌');
+        return false;
     }
 }
 

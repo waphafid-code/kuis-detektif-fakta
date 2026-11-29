@@ -895,6 +895,34 @@ async function _flushPendingRecordsInner(queue) {
             screens[key].classList.add('active');
         }
 
+        // 🔝 Pastikan halaman selalu tampil dari paling atas (siswa tidak perlu scroll ke atas saat nilai keluar)
+        const resetViewportTop = () => {
+            try {
+                if (document.activeElement && document.activeElement !== document.body && typeof document.activeElement.blur === 'function') {
+                    document.activeElement.blur();
+                }
+                if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+                if (document.documentElement) document.documentElement.scrollTop = 0;
+                if (document.body) document.body.scrollTop = 0;
+                const appContainer = document.querySelector('.app-container');
+                if (appContainer) appContainer.scrollTop = 0;
+                if (screens[key]) {
+                    screens[key].scrollTop = 0;
+                    if (key === 'result' && typeof screens[key].scrollIntoView === 'function') {
+                        screens[key].scrollIntoView({ behavior: 'auto', block: 'start' });
+                    }
+                }
+            } catch (e) { }
+        };
+        resetViewportTop();
+        if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(resetViewportTop);
+        }
+        if (key === 'result') {
+            setTimeout(resetViewportTop, 80);
+            setTimeout(resetViewportTop, 250);
+        }
+
         // 🛡️ MODE UJIAN BEBAS DISTRAKSI: KETIKA UJIAN AKTIF, HILANGKAN SEMUA NAVIGASI (HANYA SOAL & PILIHAN JAWABAN)
         if (key === 'quiz') {
             document.body.classList.add('exam-mode-active');

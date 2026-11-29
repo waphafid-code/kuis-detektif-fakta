@@ -3342,7 +3342,9 @@ async function finishQuiz() {
 
     const isPassed = displayScore >= KKM;
     const activeModuleMeta = currentActiveModule || (window.QuizManager && typeof QuizManager.getActiveModule === 'function' ? QuizManager.getActiveModule() : null);
-    const activeModTitle = (activeModuleMeta && activeModuleMeta.title) || (activeModId === 'modul_jaringan_keamanan' ? 'Penilaian Harian: Infrastruktur Jaringan & Keamanan Digital' : 'Misi Detektif Fakta');
+    const activeModTitle = (activeModuleMeta && activeModuleMeta.title)
+        || (typeof moduleTitleFor === 'function' ? moduleTitleFor(activeModId) : '')
+        || (activeModId === 'modul_jaringan_keamanan' ? 'Penilaian Harian: Infrastruktur Jaringan & Keamanan Digital' : 'Misi Detektif Fakta');
 
     // 📊 Hitung Nilai Rinci Per Materi (Khusus Modul Tryout Terpadu 6 Materi)
     let topicBreakdown = null;
@@ -3463,6 +3465,27 @@ async function finishQuiz() {
     // Siswa TIDAK BOLEH digantung/mentok pada tombol "⏳ Menyiapkan & Mengirim Nilai..."
     switchScreen('result');
 
+    // 📌 Tampilkan penanda TEBAL modul & identitas siswa tepat di bawah nilai agar langsung terlihat jelas
+    const resModuleNameEl = document.getElementById('result-module-name');
+    const resStudentIdEl = document.getElementById('result-student-identity');
+    if (resModuleNameEl) resModuleNameEl.textContent = activeModTitle;
+    if (resStudentIdEl) resStudentIdEl.textContent = `${studentName} • ${studentClass}`;
+
+    // 🔄 Langsung auto-download Rapor / Bukti Nilai Resmi (memanfaatkan user gesture klik soal terakhir)
+    const autoDlNote = document.getElementById('result-auto-download-note');
+    if (window._lastAutoDownloadedProofId !== proofCode) {
+        window._lastAutoDownloadedProofId = proofCode;
+        try {
+            let dlOk = false;
+            if (typeof exportStudentPDF === 'function') {
+                dlOk = !!exportStudentPDF({ isAutoDownload: true });
+            }
+            if (autoDlNote && dlOk) autoDlNote.style.display = 'block';
+        } catch (dlErr) {
+            console.warn('Auto-download rapor gagal:', dlErr);
+        }
+    }
+
     // 🛡️ TAMPILKAN BUKTI RESMI AWAL PADA LAYAR HASIL
     const proofCodeEl = document.getElementById('proof-id-code');
     const proofPill = document.getElementById('proof-status-pill');
@@ -3576,13 +3599,30 @@ async function finishQuiz() {
     setTimeout(() => { ring.style.strokeDashoffset = circumference - (circumference * displayScore / 100); }, 200);
 
     const scoreText = document.getElementById('score-ring-text');
-    let counter = 0;
-    const step = Math.max(1, Math.floor(displayScore / 50));
-    const counterInterval = setInterval(() => {
-        counter += step;
-        if (counter >= displayScore) { counter = displayScore; clearInterval(counterInterval); }
-        scoreText.textContent = counter;
-    }, 25);
+    if (window._scoreRingCounterInterval) {
+        clearInterval(window._scoreRingCounterInterval);
+        window._scoreRingCounterInterval = null;
+    }
+    if (scoreText) {
+        // Langsung tampilkan nilai akhir seketika agar langsung terpampang saat layar hasil terbuka
+        scoreText.textContent = displayScore;
+    }
+
+    // 🔝 Pastikan halaman hasil selalu tepat di puncak tampilan (tanpa siswa harus scroll ke atas)
+    const ensureResultTopVisible = () => {
+        try {
+            if (typeof window.scrollTo === 'function') window.scrollTo(0, 0);
+            if (document.documentElement) document.documentElement.scrollTop = 0;
+            if (document.body) document.body.scrollTop = 0;
+            const resCard = document.querySelector('#screen-result .glass-card');
+            if (resCard && typeof resCard.scrollIntoView === 'function') {
+                resCard.scrollIntoView({ behavior: 'auto', block: 'start' });
+            }
+        } catch (e) { }
+    };
+    ensureResultTopVisible();
+    setTimeout(ensureResultTopVisible, 120);
+    setTimeout(ensureResultTopVisible, 320);
 
     const kkmBanner = document.getElementById('kkm-status-banner');
     if (kkmBanner) {
