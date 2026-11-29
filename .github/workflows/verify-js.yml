@@ -28,6 +28,47 @@ jobs:
             echo "Checking $file"
             node --check "$file"
           done < <(find . -type f -name '*.js' -not -path './.git/*' -not -path './node_modules/*' -print0)
+      - name: Validate every JSON bank & config file
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e "
+            const fs = require('fs'), path = require('path');
+            const dirs = ['.', 'bank_soal', 'src/bank_soal'];
+            for (const dir of dirs) {
+              if (!fs.existsSync(dir)) continue;
+              for (const entry of fs.readdirSync(dir)) {
+                if (!entry.endsWith('.json')) continue;
+                const full = path.join(dir, entry);
+                JSON.parse(fs.readFileSync(full, 'utf8'));
+                console.log('JSON OK:', full);
+              }
+            }
+          "
+      - name: Verify root vs src mirror parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -e "
+            const fs = require('fs'), path = require('path');
+            function walk(dir) {
+              let out = [];
+              for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+                const p = path.join(dir, e.name);
+                if (e.isDirectory()) out = out.concat(walk(p));
+                else out.push(p);
+              }
+              return out;
+            }
+            const srcFiles = walk('src');
+            for (const sf of srcFiles) {
+              const rel = path.relative('src', sf);
+              if (!fs.existsSync(rel)) { console.error('MISSING IN ROOT:', rel); process.exit(1); }
+              const b1 = fs.readFileSync(sf), b2 = fs.readFileSync(rel);
+              if (!b1.equals(b2)) { console.error('PARITY MISMATCH:', rel); process.exit(1); }
+            }
+            console.log('Parity OK across', srcFiles.length, 'mirrored files.');
+          "
       - name: Run all quiz verification scripts
         shell: bash
         run: |

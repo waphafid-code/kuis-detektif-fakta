@@ -22,6 +22,6 @@ assert(root.includes('⏳ BELUM MENGERJAKAN'), 'Missing submissions are explicit
 assert(root.includes('${record.score}'), 'Dashboard renders the stored score without recalculation');
 assert(root.includes('📘 Panduan Generasi Digital'), 'Teacher table has Panduan Generasi Digital column');
 assert(root.includes('🔐 Privasi & Keamanan'), 'Teacher table has Privasi and Security column');
-assert(root.includes('colspan="${isTryoutView ? 13 : (isSingleModuleView ? 9 : 10)}"'), 'Empty-state colspan matches the expanded 10-column comparison table');
+assert(root.includes('colspan="${isTryoutView ? 13 : (isSingleModuleView ? 9 : 11)}"'), 'Empty-state colspan matches the 11-column comparison table');
 
 console.log('PASS: additional quiz scores, missing-work labels, exact record score, and mirrored files verified.');

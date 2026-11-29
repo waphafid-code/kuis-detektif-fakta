@@ -395,7 +395,8 @@ async function saveCloudSharedState(partialState) {
         const patchData = patchRes.ok ? await patchRes.json() : [];
 
         // 2. Cegah banjir 47.000+ baris __SYSTEM_CONFIG__ akibat RLS UPDATE:
-        // Hanya POST ke Supabase jika Firebase RTDB gagal ATAU ada perubahan konfigurasi guru yang baru (>= 60 detik throttle)
+        // Hash konfigurasi guru: setiap perubahan konfigurasi guru tetap tersimpan ke Supabase tanpa throttle,
+        // sedangkan heartbeat / anti-cheat berulang tanpa perubahan konfigurasi dibatasi 60 detik.
         const nowTs = Date.now();
         const hasTeacherConfigChange = !!(partialState && (
             partialState.accessSettings !== undefined ||
@@ -403,11 +404,25 @@ async function saveCloudSharedState(partialState) {
             partialState.activeExamModuleMode !== undefined ||
             partialState.visibleExamModules !== undefined ||
             partialState.cheatMaxTolerance !== undefined ||
+            partialState.examTokenMode !== undefined ||
+            partialState.examTokenCode !== undefined ||
             partialState.teacherApprovals !== undefined
         ));
+        const teacherConfigHash = JSON.stringify({
+            a: mergedState.accessSettings || null,
+            t: mergedState.timerSeconds || null,
+            m: mergedState.activeExamModuleMode || null,
+            v: mergedState.visibleExamModules || null,
+            c: mergedState.cheatMaxTolerance ?? null,
+            em: mergedState.examTokenMode || null,
+            ec: mergedState.examTokenCode || null,
+            ap: mergedState.teacherApprovals || null
+        });
+        const teacherConfigChanged = hasTeacherConfigChange && teacherConfigHash !== window._lastSbTeacherConfigHash;
         const sbThrottleOk = !window._lastSbConfigPostAt || (nowTs - window._lastSbConfigPostAt >= 60000);
-        if ((!Array.isArray(patchData) || patchData.length === 0) && (!fbSaved || (hasTeacherConfigChange && sbThrottleOk))) {
+        if ((!Array.isArray(patchData) || patchData.length === 0) && (!fbSaved || teacherConfigChanged || (hasTeacherConfigChange && sbThrottleOk))) {
             window._lastSbConfigPostAt = nowTs;
+            window._lastSbTeacherConfigHash = teacherConfigHash;
             await fetch(baseUrl, {
                 method: 'POST',
                 headers: {
@@ -1803,14 +1818,33 @@ async function _flushPendingRecordsInner(queue) {
     }
     window.loadRecordsFromIDB = loadRecordsFromIDB;
 
+    async function clearRecordsFromIDB() {
+        const db = await openQuizMasterIDB();
+        if (!db) return false;
+        return new Promise((resolve) => {
+            try {
+                const tx = db.transaction(IDB_STORE, 'readwrite');
+                const store = tx.objectStore(IDB_STORE);
+                store.delete(IDB_RECORDS_KEY);
+                tx.oncomplete = () => resolve(true);
+                tx.onerror = () => resolve(false);
+            } catch (e) {
+                resolve(false);
+            }
+        });
+    }
+    window.clearRecordsFromIDB = clearRecordsFromIDB;
+
     async function hydrateRecordsCacheFromIDB() {
         try {
             const idbRecords = await loadRecordsFromIDB();
             if (!Array.isArray(idbRecords) || idbRecords.length === 0) return null;
             const currentMem = Array.isArray(window.__quizRecordsMemCache) ? window.__quizRecordsMemCache : [];
-            const merged = (typeof mergeRecordsList === 'function')
+            let merged = (typeof mergeRecordsList === 'function')
                 ? mergeRecordsList(idbRecords, currentMem)
                 : idbRecords;
+            if (typeof purgeFakeJkiRecords === 'function') merged = purgeFakeJkiRecords(merged);
+            if (typeof filterDeletedRecords === 'function') merged = filterDeletedRecords(merged);
             window.__quizRecordsMemCache = merged;
             return merged;
         } catch (e) {
@@ -1818,6 +1852,42 @@ async function _flushPendingRecordsInner(queue) {
         }
     }
     window.hydrateRecordsCacheFromIDB = hydrateRecordsCacheFromIDB;
+
+    /**
+     * Sinkronisasi tunggal untuk localStorage + RAM Cache (__quizRecordsMemCache) + IndexedDB.
+     * Mencegah data terhapus/diubah muncul kembali dari cache lama (ghost record).
+     */
+    function syncLocalRecordsCache(records, options) {
+        const opts = (options && typeof options === 'object') ? options : {};
+        if (typeof window !== 'undefined') {
+            window._lastSyncedFingerprint = '';
+            if (opts.clearAll || opts.resetDeltaCursor) {
+                window._lastSupabaseMaxId = 0;
+            }
+        }
+        if (opts.clearAll) {
+            if (typeof window !== 'undefined') window.__quizRecordsMemCache = [];
+            try {
+                localStorage.removeItem(STORAGE_KEY);
+                localStorage.removeItem('quizmaster_emergency_backup_records');
+            } catch (e) { }
+            clearRecordsFromIDB().catch(() => {});
+            return [];
+        }
+        const cleanList = Array.isArray(records) ? records : [];
+        if (typeof window !== 'undefined') window.__quizRecordsMemCache = cleanList;
+        try {
+            const payload = JSON.stringify(cleanList);
+            if (typeof safeLocalStorageSet === 'function') {
+                safeLocalStorageSet(STORAGE_KEY, payload);
+            } else {
+                localStorage.setItem(STORAGE_KEY, payload);
+            }
+        } catch (e) { }
+        saveRecordsToIDB(cleanList).catch(() => {});
+        return cleanList;
+    }
+    window.syncLocalRecordsCache = syncLocalRecordsCache;
 
 
 

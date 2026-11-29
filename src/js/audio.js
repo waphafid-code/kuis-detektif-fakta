@@ -244,11 +244,14 @@ function filterDeletedRecords(list) {
         }
     } catch (e) { }
     if (!deletedKeys.size) return list;
-    if (deletedKeys.has('__ALL__')) return [];
-
     const deletedAt = getDeletedAtMap();
+    const delAllAt = deletedKeys.has('__ALL__') ? Number(deletedAt['__ALL__'] || 0) : 0;
+    if (deletedKeys.has('__ALL__') && !(delAllAt > 0)) return [];
+
     return list.filter(r => {
         if (!r) return false;
+        const subAt = getRecordSubmitTime(r);
+        if (delAllAt > 0 && !(subAt > delAllAt)) return false;
         const normName = (r.name || r.student_name || '').toLowerCase().trim();
         const normCls = (r.class || r.student_class || '').replace(/\s+/g, '').toUpperCase();
         const modId = normalizeModuleId(r.moduleId || r.module_id, r.id, r.date || r.quiz_date);
@@ -259,7 +262,6 @@ function filterDeletedRecords(list) {
             // ⏱️ Penghapusan hanya berlaku untuk nilai yang dikirim SEBELUM guru menghapus.
             // Nilai baru (pengerjaan ulang setelah dihapus guru) harus tetap tampil.
             const delAt = deletedAt[hit] || LEGACY_DELETE_CUTOFF_MS;
-            const subAt = getRecordSubmitTime(r);
             if (!(subAt && subAt > delAt)) return false;
         }
         if (r.id && deletedKeys.has(String(r.id))) return false;
@@ -534,10 +536,16 @@ function restoreOfficialPdfRecords() {
             currentSaved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
         } catch (e) { }
         const merged = mergeRecordsList(clean, currentSaved);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
         localStorage.removeItem('detektif_fakta_records');
         localStorage.removeItem('quizmaster_deleted_records'); // Reset daftar hapus saat guru ingin memulihkan penuh
+        localStorage.removeItem('quizmaster_deleted_at');
         localStorage.setItem(OFFICIAL_DATA_SYNC_KEY, CURRENT_OFFICIAL_VERSION);
+        if (typeof syncLocalRecordsCache === 'function') {
+            syncLocalRecordsCache(merged, { resetDeltaCursor: true });
+        } else {
+            if (typeof window !== 'undefined') window.__quizRecordsMemCache = merged;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        }
         if (typeof renderDashboard === 'function') renderDashboard();
         // Tarik kembali pembaruan terbaru dari Supabase Cloud
         if (typeof syncWithBackend === 'function') syncWithBackend(true);
@@ -1512,7 +1520,12 @@ async function syncWithBackend(showFeedback = false) {
                 if (Array.isArray(dbRecords) && dbRecords.length > 0) {
                     const current = loadRecords();
                     const merged = mergeRecordsList(current, dbRecords);
-                    safeLocalStorageSet(STORAGE_KEY, JSON.stringify(merged));
+                    if (typeof syncLocalRecordsCache === 'function') {
+                        syncLocalRecordsCache(merged);
+                    } else {
+                        if (typeof window !== 'undefined') window.__quizRecordsMemCache = merged;
+                        safeLocalStorageSet(STORAGE_KEY, JSON.stringify(merged));
+                    }
                     const teacherScreenActive = (typeof screens !== 'undefined' && screens && screens.teacher && screens.teacher.classList && screens.teacher.classList.contains('active'));
                     if (teacherScreenActive && typeof renderDashboard === 'function') renderDashboard();
                 }

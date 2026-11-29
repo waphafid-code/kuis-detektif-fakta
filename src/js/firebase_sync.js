@@ -250,8 +250,14 @@ function mapFirebaseRows(data) {
                 const wq = r.wrong_questions || {};
                 if (wq.deletedAll) {
                     localStorage.setItem('quizmaster_deleted_records', JSON.stringify(['__ALL__']));
-                    localStorage.removeItem(STORAGE_KEY);
-                    localStorage.removeItem('quizmaster_emergency_backup_records');
+                    if (typeof markDeletedAt === 'function') markDeletedAt(['__ALL__'], wq.timestamp || Date.now());
+                    if (typeof syncLocalRecordsCache === 'function') {
+                        syncLocalRecordsCache([], { clearAll: true });
+                    } else {
+                        localStorage.removeItem(STORAGE_KEY);
+                        localStorage.removeItem('quizmaster_emergency_backup_records');
+                        if (typeof window !== 'undefined') window.__quizRecordsMemCache = [];
+                    }
                 } else if (wq.deletedKey) {
                     let localDels = [];
                     try {
@@ -717,20 +723,28 @@ async function deleteAllFirebaseRecords() {
         if (res.ok) {
             const keysObj = await res.json();
             if (keysObj && typeof keysObj === 'object') {
-                for (const key of Object.keys(keysObj)) {
-                    try {
-                        const delRes = await fetch(`${dbUrl}/quiz_results/${encodeURIComponent(key)}.json`, {
-                            method: 'DELETE'
-                        });
-                        if (delRes.ok) count++;
-                    } catch (e) { }
-
-                    const db = window.firestoreDb;
-                    if (db) {
+                // Pertahankan node konfigurasi guru (state_v1 / __SYSTEM_CONFIG__) saat membersihkan nilai siswa
+                const keysToDelete = Object.keys(keysObj).filter(k =>
+                    k && k !== 'state_v1' && k !== '__SYSTEM_CONFIG__' && !k.startsWith('__SYSTEM')
+                );
+                const BATCH_SIZE = 25;
+                for (let i = 0; i < keysToDelete.length; i += BATCH_SIZE) {
+                    const batch = keysToDelete.slice(i, i + BATCH_SIZE);
+                    await Promise.all(batch.map(async (key) => {
                         try {
-                            await db.collection(FIRESTORE_COLLECTION).doc(key).delete();
+                            const delRes = await fetch(`${dbUrl}/quiz_results/${encodeURIComponent(key)}.json`, {
+                                method: 'DELETE'
+                            });
+                            if (delRes.ok) count++;
                         } catch (e) { }
-                    }
+
+                        const db = window.firestoreDb;
+                        if (db) {
+                            try {
+                                await db.collection(FIRESTORE_COLLECTION).doc(key).delete();
+                            } catch (e) { }
+                        }
+                    }));
                 }
                 console.log(`🔥 [Firebase RTDB] Berhasil menghapus total ${count} data record.`);
             }
@@ -778,7 +792,7 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
         ? (c) => isClassEquivalent(c, normCls)
         : (c) => String(c || '').replace(/\s+/g, '').toUpperCase() === normCls;
 
-    // 1. Hapus dari STORAGE_KEY ('quizmaster_records')
+    // 1. Hapus dari STORAGE_KEY + RAM Cache + IndexedDB
     try {
         let saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
         if (Array.isArray(saved)) {
@@ -789,7 +803,12 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
                 if (modId === 'all' || rMod === modId) return false;
                 return true;
             });
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+            if (typeof syncLocalRecordsCache === 'function') {
+                syncLocalRecordsCache(saved);
+            } else {
+                if (typeof window !== 'undefined') window.__quizRecordsMemCache = saved;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+            }
         }
     } catch (e) { }
 

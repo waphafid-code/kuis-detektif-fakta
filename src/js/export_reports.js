@@ -95,7 +95,12 @@ function handleImportExcel(event) {
 
             const currentRecords = loadRecords();
             const updated = [...currentRecords, ...importedRecords];
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+            if (typeof syncLocalRecordsCache === 'function') {
+                syncLocalRecordsCache(updated);
+            } else {
+                if (typeof window !== 'undefined') window.__quizRecordsMemCache = updated;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+            }
 
             for (const rec of importedRecords) {
                 try {

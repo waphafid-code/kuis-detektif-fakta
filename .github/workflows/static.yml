@@ -12,10 +12,52 @@ permissions:
 
 concurrency:
   group: "pages"
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Syntax-check JS, validate JSON, and check src parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+          done < <(find . -type f -name '*.js' -not -path './.git/*' -not -path './node_modules/*' -print0)
+          node -e "
+            const fs = require('fs'), path = require('path');
+            for (const dir of ['.', 'bank_soal', 'src/bank_soal']) {
+              if (!fs.existsSync(dir)) continue;
+              for (const e of fs.readdirSync(dir)) {
+                if (e.endsWith('.json')) JSON.parse(fs.readFileSync(path.join(dir, e), 'utf8'));
+              }
+            }
+            function walk(d){ let o=[]; for(const e of fs.readdirSync(d,{withFileTypes:true})){ const p=path.join(d,e.name); o=e.isDirectory()?o.concat(walk(p)):o.concat([p]); } return o; }
+            for (const sf of walk('src')) {
+              const rel = path.relative('src', sf);
+              if (!fs.existsSync(rel) || !fs.readFileSync(sf).equals(fs.readFileSync(rel))) {
+                console.error('PARITY MISMATCH:', rel); process.exit(1);
+              }
+            }
+          "
+      - name: Run all quiz verification scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for test in verify_*.js; do
+            node "$test"
+          done
+
   deploy:
+    needs: verify
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -957,7 +957,12 @@ async function confirmDeleteSingle() {
         if (chosenModule === rMod) return false;
         return true;
     });
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    if (typeof syncLocalRecordsCache === 'function') {
+        syncLocalRecordsCache(records);
+    } else {
+        if (typeof window !== 'undefined') window.__quizRecordsMemCache = records;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    }
 
     // 3. Hapus juga dari emergency backup
     try {
@@ -1064,9 +1069,15 @@ async function confirmClearData() {
     }
 
     closeDeleteModal();
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem('quizmaster_emergency_backup_records');
     localStorage.setItem('quizmaster_deleted_records', JSON.stringify(['__ALL__']));
+    if (typeof markDeletedAt === 'function') markDeletedAt(['__ALL__'], Date.now());
+    if (typeof syncLocalRecordsCache === 'function') {
+        syncLocalRecordsCache([], { clearAll: true });
+    } else {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem('quizmaster_emergency_backup_records');
+        if (typeof window !== 'undefined') window.__quizRecordsMemCache = [];
+    }
 
     // 1. Hapus dari Cloud Supabase
     if (supabaseClient) {
@@ -1595,7 +1606,12 @@ async function approveStudentContinueQuiz(approvalKey, sName, sClass, modId) {
             return nOk && cOk && rMod === cleanMod;
         };
         const updated = loadRecords().filter(r => !matchFn(r));
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+        if (typeof syncLocalRecordsCache === 'function') {
+            syncLocalRecordsCache(updated);
+        } else {
+            if (typeof window !== 'undefined') window.__quizRecordsMemCache = updated;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+        }
     } catch (e) { }
 
     if (typeof saveCloudSharedState === 'function') {
@@ -4654,15 +4670,36 @@ function renderDashboard() {
                     const hasJaringan = !!bestJaringan;
                     const hasPanduan = !!bestPanduan;
                     const hasPrivasi = !!bestPrivasi;
-                    const hasSubmitted = isTryoutView ? hasTryout : (filterModule === modJaringanId ? hasJaringan : (filterModule === modFaktaId ? hasFakta : (hasFakta || hasJaringan || hasPanduan || hasPrivasi || hasTryout)));
+                    const hasSubmitted = isTryoutView
+                        ? hasTryout
+                        : (filterModule === modJaringanId ? hasJaringan
+                            : (filterModule === modFaktaId ? hasFakta
+                                : (filterModule === modPanduanId ? hasPanduan
+                                    : (filterModule === modPrivasiId ? hasPrivasi
+                                        : (hasFakta || hasJaringan || hasPanduan || hasPrivasi || hasTryout)))));
 
                     if (hasSubmitted) {
-                        const activeRecord = isTryoutView ? bestTryout : (filterModule === modJaringanId ? bestJaringan : (filterModule === modFaktaId ? bestFakta : (bestTryout || bestJaringan || bestFakta)));
+                        const activeRecord = isTryoutView
+                            ? bestTryout
+                            : (filterModule === modJaringanId ? bestJaringan
+                                : (filterModule === modFaktaId ? bestFakta
+                                    : (filterModule === modPanduanId ? bestPanduan
+                                        : (filterModule === modPrivasiId ? bestPrivasi
+                                            : (bestTryout || bestPrivasi || bestPanduan || bestJaringan || bestFakta)))));
                         const completedScores = [];
                         if (hasFakta) completedScores.push(bestFakta.score);
                         if (hasJaringan) completedScores.push(bestJaringan.score);
+                        if (hasPanduan) completedScores.push(bestPanduan.score);
+                        if (hasPrivasi) completedScores.push(bestPrivasi.score);
                         if (hasTryout) completedScores.push(bestTryout.score);
                         const avgScore = completedScores.length > 0 ? Math.round(completedScores.reduce((a, b) => a + b, 0) / completedScores.length) : -1;
+
+                        const singleModuleDemoScore = isTryoutView
+                            ? (bestTryout ? bestTryout.score : -1)
+                            : (filterModule === modJaringanId ? (bestJaringan ? bestJaringan.score : -1)
+                                : (filterModule === modFaktaId ? (bestFakta ? bestFakta.score : -1)
+                                    : (filterModule === modPanduanId ? (bestPanduan ? bestPanduan.score : -1)
+                                        : (filterModule === modPrivasiId ? (bestPrivasi ? bestPrivasi.score : -1) : avgScore))));
 
                         const alreadyInList = displayList.some(d => d.name === studentName && d.class === 'KELAS DEMO');
                         if (!alreadyInList) {
@@ -4672,7 +4709,7 @@ function renderDashboard() {
                                 hasSubmitted: true,
                                 record: activeRecord,
                                 attemptsCount: (attemptsFakta.length + attemptsJaringan.length + attemptsPanduan.length + attemptsPrivasi.length + attemptsTryout.length),
-                                score: isTryoutView ? (bestTryout ? bestTryout.score : -1) : (filterModule === modJaringanId ? (bestJaringan ? bestJaringan.score : -1) : (filterModule === modFaktaId ? (bestFakta ? bestFakta.score : -1) : avgScore)),
+                                score: singleModuleDemoScore,
                                 timestamp: activeRecord ? (activeRecord.timestamp || 0) : 0,
                                 hasFakta: hasFakta,
                                 recordFakta: bestFakta,
@@ -4757,15 +4794,23 @@ function renderDashboard() {
                 </tr>
             `;
         } else {
-            // Mode Modul Tunggal (Fokus Keamanan Jaringan atau Detektif Fakta Saja)
-            const modLabel = filterModule === modJaringanId ? 'Modul Keamanan Jaringan' : 'Modul Detektif Fakta';
+            // Mode Modul Tunggal (Jaringan, Detektif Fakta, Panduan Digital, Privasi, atau Modul Custom)
+            const singleModLabel = filterModule === modJaringanId
+                ? 'Modul Keamanan Jaringan'
+                : (filterModule === modFaktaId
+                    ? 'Modul Detektif Fakta'
+                    : (filterModule === modPanduanId
+                        ? 'Panduan Generasi Digital'
+                        : (filterModule === modPrivasiId
+                            ? 'Privasi & Keamanan Digital'
+                            : (typeof moduleTitleFor === 'function' ? moduleTitleFor(filterModule) : filterModule))));
             thead.innerHTML = `
                 <tr>
                     <th style="width: 45px;">No</th>
                     <th style="cursor: pointer;" onclick="toggleSort('name')" title="Klik untuk Urutkan Nama">Nama Siswa ⇅</th>
                     <th style="width: 85px;">Kelas</th>
                     <th style="cursor: pointer; width: 90px;" onclick="toggleSort('score')" title="Klik untuk Urutkan Nilai">Skor ⇅</th>
-                    <th>Status Kelulusan (${modLabel})</th>
+                    <th>Status Kelulusan (${escapeHtml(singleModLabel)})</th>
                     <th>Benar</th>
                     <th>Durasi</th>
                     <th style="cursor: pointer;" onclick="toggleSort('time')" title="Klik untuk Urutkan Waktu">Waktu ⇅</th>
@@ -4782,14 +4827,25 @@ function renderDashboard() {
 
     if (tbody) {
         if (displayList.length === 0) {
+            const emptyModLabel = filterModule === modTryoutId
+                ? 'Tryout Terpadu (6 Materi)'
+                : (filterModule === modJaringanId
+                    ? 'Keamanan Jaringan Saja'
+                    : (filterModule === modFaktaId
+                        ? 'Detektif Fakta Saja'
+                        : (filterModule === modPanduanId
+                            ? 'Panduan Generasi Digital Saja'
+                            : (filterModule === modPrivasiId
+                                ? 'Privasi & Keamanan Digital Saja'
+                                : (typeof moduleTitleFor === 'function' ? moduleTitleFor(filterModule) : filterModule)))));
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="${isTryoutView ? 13 : (isSingleModuleView ? 9 : 10)}">
+                    <td colspan="${isTryoutView ? 13 : (isSingleModuleView ? 9 : 11)}">
                         <div class="empty-state">
                             <div class="empty-icon">📭</div>
                             <p>Tidak ada data siswa yang cocok dengan filter aktif:<br>
                             ${filterClass !== 'all' ? `• Kelas: <strong>${escapeHtml(filterClass)}</strong><br>` : ''}
-                            ${filterModule !== 'all' ? `• Modul: <strong>${filterModule === modTryoutId ? 'Tryout Terpadu (6 Materi)' : (filterModule === modJaringanId ? 'Keamanan Jaringan Saja' : 'Detektif Fakta Saja')}</strong><br>` : ''}
+                            ${filterModule !== 'all' ? `• Modul: <strong>${escapeHtml(emptyModLabel)}</strong><br>` : ''}
                             ${searchName ? `• Pencarian: "<strong>${escapeHtml(searchName)}</strong>"` : ''}
                             </p>
                         </div>
@@ -5128,7 +5184,7 @@ function renderDashboard() {
                             <td style="color: var(--text-muted);">-</td>
                             <td style="color: var(--text-muted); font-size: 0.76rem;">Belum Ujian</td>
                             <td style="text-align: center; white-space: nowrap;">
-                                <button class="btn btn-secondary" onclick="remindStudent('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', '${filterModule === modJaringanId ? 'only_jaringan' : 'only_fakta'}')" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pesan Pengingat WhatsApp">
+                                <button class="btn btn-secondary" onclick="remindStudent('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', '${filterModule === modJaringanId ? 'only_jaringan' : (filterModule === modFaktaId ? 'only_fakta' : filterModule)}')" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pesan Pengingat WhatsApp">
                                     📲 Ingatkan
                                 </button>
                             </td>
@@ -5139,7 +5195,7 @@ function renderDashboard() {
                 tbodyRowsHtml.push(`<tr${rowStyle}>${rowInnerHtml}</tr>`);
             });
             if (displayList.length > 250) {
-                const colSpan = isTryoutView ? 13 : (isSingleModuleView ? 9 : 10);
+                const colSpan = isTryoutView ? 13 : (isSingleModuleView ? 9 : 11);
                 const pageSize = 250;
                 const totalPages = Math.max(1, Math.ceil(displayList.length / pageSize));
                 const curPage = Number(window._dashRenderPage) || 1;
@@ -6238,7 +6294,12 @@ function resetDemoRecords() {
         records = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
     } catch (e) { }
     const cleaned = records.filter(r => !(typeof isClassEquivalent === 'function' ? isClassEquivalent(r.class, 'KELAS DEMO') : r.class === 'KELAS DEMO'));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+    if (typeof syncLocalRecordsCache === 'function') {
+        syncLocalRecordsCache(cleaned);
+    } else {
+        if (typeof window !== 'undefined') window.__quizRecordsMemCache = cleaned;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+    }
 
     let emergency = [];
     try {

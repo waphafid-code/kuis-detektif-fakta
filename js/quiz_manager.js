@@ -2342,7 +2342,7 @@ const QuizManager = {
 
         if (targetId === this.TRYOUT_TERPADU_MODULE.id) {
             try {
-                const res = await fetch('bank_soal/modul_tryout_terpadu.json');
+                const res = await fetch('bank_soal/modul_tryout_terpadu.json', { cache: 'no-store' });
                 if (res.ok) {
                     const data = await res.json();
                     const qs = Array.isArray(data) ? data : (data && data.questions);
@@ -2362,7 +2362,7 @@ const QuizManager = {
 
         if (targetId === this.ETIKA_PRIVASI_MODULE.id) {
             try {
-                const res = await fetch('bank_soal/modul_etika_privasi_keamanan.json');
+                const res = await fetch('bank_soal/modul_etika_privasi_keamanan.json', { cache: 'no-store' });
                 if (res.ok) {
                     const data = await res.json();
                     if (data && isValidQuestionList(data.questions)) {
@@ -2381,7 +2381,7 @@ const QuizManager = {
 
         if (targetId === this.HKI_CULTURE_MODULE.id) {
             try {
-                const res = await fetch('bank_soal/modul_hki_profesi_budaya.json');
+                const res = await fetch('bank_soal/modul_hki_profesi_budaya.json', { cache: 'no-store' });
                 if (res.ok) {
                     const data = await res.json();
                     if (data && isValidQuestionList(data.questions)) {
@@ -2400,7 +2400,7 @@ const QuizManager = {
 
         if (targetId === this.NETWORK_SECURITY_MODULE.id || targetId === 'modul_keamanan_jaringan') {
             try {
-                const res = await fetch('bank_soal/modul_jaringan_keamanan.json');
+                const res = await fetch('bank_soal/modul_jaringan_keamanan.json', { cache: 'no-store' });
                 if (res.ok) {
                     const data = await res.json();
                     if (data && isValidQuestionList(data.questions)) {
@@ -2419,7 +2419,7 @@ const QuizManager = {
 
         if (!targetId || targetId === this.DEFAULT_MODULE.id) {
             try {
-                const res = await fetch('bank_soal/modul_detektif_fakta.json');
+                const res = await fetch('bank_soal/modul_detektif_fakta.json', { cache: 'no-store' });
                 if (res.ok) {
                     const data = await res.json();
                     if (data && isValidQuestionList(data.questions)) {

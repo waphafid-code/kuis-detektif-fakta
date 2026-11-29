@@ -178,12 +178,28 @@ app.post('/api/scores', async (req, res) => {
     }
 });
 
-// 4. Hapus Semua Data Siswa (Diproteksi PIN Guru)
+// 4. Hapus Data Siswa (Satu Siswa Spesifik atau Reset Total, Diproteksi PIN Guru)
 app.delete('/api/scores', requireTeacherPin, async (req, res) => {
     if (!isDbConnected) {
         return res.status(503).json({ error: 'Database MySQL belum terhubung', mysql_connected: false });
     }
     try {
+        const cleanName = sanitizeText(req.body && req.body.name, 100);
+        const cleanClass = sanitizeText(req.body && req.body.class, 20);
+        if (cleanName) {
+            if (cleanClass) {
+                await pool.query(
+                    "DELETE FROM quiz_results WHERE LOWER(TRIM(student_name)) = LOWER(TRIM(?)) AND REPLACE(UPPER(student_class), ' ', '') = REPLACE(UPPER(?), ' ', '')",
+                    [cleanName, cleanClass]
+                );
+            } else {
+                await pool.query(
+                    'DELETE FROM quiz_results WHERE LOWER(TRIM(student_name)) = LOWER(TRIM(?))',
+                    [cleanName]
+                );
+            }
+            return res.json({ success: true, message: `Data hasil kuis siswa ${cleanName} berhasil dihapus oleh Guru.` });
+        }
         await pool.query('TRUNCATE TABLE quiz_results');
         res.json({ success: true, message: 'Semua data hasil kuis di database MySQL berhasil dibersihkan oleh Guru.' });
     } catch (err) {
