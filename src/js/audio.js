@@ -528,7 +528,8 @@ async function checkCloudStudentSubmission(name, cls, targetModId) {
                 .from(cfg.table || 'quiz_results')
                 .select('id, student_name, student_class, score, quiz_date, time_str, duration, wrong_questions')
                 .ilike('student_name', name.trim())
-                .limit(15);
+                .order('id', { ascending: false })
+                .limit(25);
 
             if (!error && Array.isArray(data)) {
                 data.forEach(r => {
@@ -838,7 +839,7 @@ async function saveRecord(record) {
             safeLocalStorageSet('quizmaster_deleted_records', JSON.stringify(delList));
         }
 
-        // Hapus tombstone dari Firebase RTDB jika ada
+        // Tombstone lama di Firebase RTDB tidak memblokir kiriman baru karena verifyAndPurgeIfDeletedByTeacher membandingkan timestamp; siswa tidak mengirim DELETE agar beban RTDB tetap O(1)
         const cfgFb = (typeof getFirebaseConfig === 'function') ? getFirebaseConfig() : null;
         const dbUrl = (cfgFb && cfgFb.databaseURL) ? cfgFb.databaseURL.replace(/\/$/, '') : 'https://kuis-informatika-c8781-default-rtdb.firebaseio.com';
         const safeKey = `del_${encodeURIComponent(normName).replace(/[^a-zA-Z0-9]/g, '_')}_${encodeURIComponent(normCls).replace(/[^a-zA-Z0-9]/g, '_')}_${encodeURIComponent(curMod).replace(/[^a-zA-Z0-9]/g, '_')}`;

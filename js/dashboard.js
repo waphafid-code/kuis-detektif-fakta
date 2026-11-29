@@ -1079,10 +1079,12 @@ async function confirmClearData() {
         if (typeof window !== 'undefined') window.__quizRecordsMemCache = [];
     }
 
-    // 1. Hapus dari Cloud Supabase
+    // 1. Hapus dari Cloud Supabase (jangan hapus __SYSTEM_CONFIG__ maupun __MODULE_DATA__!)
     if (supabaseClient) {
         try {
-            await supabaseClient.from('quiz_results').delete().neq('id', 0);
+            await supabaseClient.from('quiz_results').delete()
+                .neq('student_class', '__SYSTEM_CONFIG__')
+                .neq('student_class', '__MODULE_DATA__');
         } catch (e) { }
     }
 
@@ -4999,8 +5001,8 @@ function renderDashboard() {
                                 <button class="btn-detail-row" title="Periksa Lembar Jawaban 60 Soal & Analisis Tiap Materi" onclick="openStudentDetailModal(window.currentRenderedRecords[${recordIdx}])">
                                     🔍 Periksa
                                 </button>
-                                ${r.isCheated ? `<button class="btn-detail-row" style="color: #34d399; border-color: rgba(16,185,129,0.4);" title="Setujui siswa melanjutkan kuis kembali" onclick="approveStudentContinueQuiz('', '${escapeHtml(item.name)}', '${escapeHtml(item.class)}', 'modul_tryout_terpadu')">✅ Setujui</button>` : ''}
-                                <button class="btn-delete-row" title="Hapus nilai Tryout siswa ini" onclick="openDeleteStudentModuleModal('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', 'modul_tryout_terpadu', ${r.score})">
+                                ${r.isCheated ? `<button class="btn-detail-row" style="color: #34d399; border-color: rgba(16,185,129,0.4);" title="Setujui siswa melanjutkan kuis kembali" onclick="approveStudentContinueQuiz('', decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_tryout_terpadu')">✅ Setujui</button>` : ''}
+                                <button class="btn-delete-row" title="Hapus nilai Tryout siswa ini" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_tryout_terpadu', ${r.score})">
                                     🗑️
                                 </button>
                             </td>
@@ -5027,7 +5029,7 @@ function renderDashboard() {
                             <td style="text-align: center;"><span class="kkm-pill remedial" style="background: rgba(234,179,8,0.12); color: #fde047; border-color: rgba(234,179,8,0.35); font-size: 0.72rem; padding: 3px 8px;">⏳ BELUM TRYOUT</span></td>
                             <td style="text-align: center; color: var(--text-muted);">-</td>
                             <td style="text-align: center;">
-                                <button type="button" class="btn btn-secondary" onclick="remindStudent('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', 'tryout')" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pengingat WhatsApp Tryout">
+                                <button type="button" class="btn btn-secondary" onclick="remindStudent(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'tryout')" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pengingat WhatsApp Tryout">
                                     📲 Ingatkan
                                 </button>
                             </td>
@@ -5045,7 +5047,7 @@ function renderDashboard() {
                             <div style="display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap;">
                                 <span class="quiz-score-subpill ${isPass1 ? 'pass' : 'remedy'}" title="${escapeHtml(getRemedialMeta(rec1).title || '')}">${rec1.score} (${isPass1 ? 'Lulus' : 'Remedi'})${rec1.isRemedial ? ' 🔁' : ''}</span>${getRemedialMeta(rec1).state === 'perlu' ? '<span class="badge-remedial-needed" style="font-size:0.62rem;">Perlu Remedial</span>' : (getRemedialMeta(rec1).state === 'none' ? '' : '<span class="' + (getRemedialMeta(rec1).state === 'tuntas' ? 'badge-remedial-tuntas' : 'badge-remedial-gagal') + '" style="font-size:0.62rem;">' + getRemedialMeta(rec1).short + '</span>')}
                                 <button type="button" class="btn-detail-row" style="padding: 2px 7px; font-size: 0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${rIdx1}])" title="Periksa Lembar Kuis 1">🔍</button>
-                                <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', 'modul_detektif_fakta', ${rec1.score})" title="Hapus Nilai Kuis 1 (Detektif Fakta) saja">🗑️</button>
+                                <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_detektif_fakta', ${rec1.score})" title="Hapus Nilai Kuis 1 (Detektif Fakta) saja">🗑️</button>
                             </div>
                         `;
                     } else {
@@ -5062,7 +5064,7 @@ function renderDashboard() {
                             <div style="display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap;">
                                 <span class="quiz-score-subpill ${isPass2 ? 'pass' : 'remedy'}" title="${escapeHtml(getRemedialMeta(rec2).title || '')}">${rec2.score} (${isPass2 ? 'Lulus' : 'Remedi'})${rec2.isRemedial ? ' 🔁' : ''}</span>${getRemedialMeta(rec2).state === 'perlu' ? '<span class="badge-remedial-needed" style="font-size:0.62rem;">Perlu Remedial</span>' : (getRemedialMeta(rec2).state === 'none' ? '' : '<span class="' + (getRemedialMeta(rec2).state === 'tuntas' ? 'badge-remedial-tuntas' : 'badge-remedial-gagal') + '" style="font-size:0.62rem;">' + getRemedialMeta(rec2).short + '</span>')}
                                 <button type="button" class="btn-detail-row" style="padding: 2px 7px; font-size: 0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${rIdx2}])" title="Periksa Lembar Kuis 2">🔍</button>
-                                <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', 'modul_jaringan_keamanan', ${rec2.score})" title="Hapus Nilai Kuis 2 (Keamanan Jaringan) saja">🗑️</button>
+                                <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_jaringan_keamanan', ${rec2.score})" title="Hapus Nilai Kuis 2 (Keamanan Jaringan) saja">🗑️</button>
                             </div>
                         `;
                     } else {
@@ -5074,7 +5076,7 @@ function renderDashboard() {
                         const idx = window.currentRenderedRecords.length;
                         window.currentRenderedRecords.push(record);
                         const pass = Number(record.score) >= 80;
-                        return `<div style="display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;"><span class="quiz-score-subpill ${pass ? 'pass' : 'remedy'}" title="Nilai asli hasil pengumpulan siswa">${record.score}</span><button type="button" class="btn-detail-row" style="padding:2px 7px;font-size:0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${idx}])" title="Periksa hasil ${label}">🔍</button><button type="button" class="btn-delete-row" style="padding:2px 6px;font-size:0.7rem;border-radius:4px;" onclick="openDeleteStudentModuleModal('${escapeHtml(item.name)}','${escapeHtml(item.class)}','${moduleId}',${record.score})" title="Hapus nilai ${label}">🗑️</button></div>`;
+                        return `<div style="display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;"><span class="quiz-score-subpill ${pass ? 'pass' : 'remedy'}" title="Nilai asli hasil pengumpulan siswa">${record.score}</span><button type="button" class="btn-detail-row" style="padding:2px 7px;font-size:0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${idx}])" title="Periksa hasil ${label}">🔍</button><button type="button" class="btn-delete-row" style="padding:2px 6px;font-size:0.7rem;border-radius:4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'),decodeURIComponent('${encodeURIComponent(item.class || '')}'),'${moduleId}',${record.score})" title="Hapus nilai ${label}">🗑️</button></div>`;
                     };
                     const panduanHtml = renderModuleScore(item.recordPanduan, 'modul_hki_profesi_budaya', 'Panduan Generasi Digital');
                     const privasiHtml = renderModuleScore(item.recordPrivasi, 'modul_etika_privasi_keamanan', 'Privasi & Keamanan Digital');
@@ -5089,7 +5091,7 @@ function renderDashboard() {
                             <div style="display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap;">
                                 <span class="quiz-score-subpill ${isPassTO ? 'pass' : 'remedy'}" title="Skor Tryout Terpadu (60 Soal • 6 Materi)">${recTO.score} (${isPassTO ? 'Lulus' : 'Remedi'})</span>
                                 <button type="button" class="btn-detail-row" style="padding: 2px 7px; font-size: 0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${rIdxTO}])" title="Periksa Matriks Nilai 6 Materi Tryout">🔍</button>
-                                <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', 'modul_tryout_terpadu', ${recTO.score})" title="Hapus Nilai Tryout saja">🗑️</button>
+                                <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_tryout_terpadu', ${recTO.score})" title="Hapus Nilai Tryout saja">🗑️</button>
                             </div>
                         `;
                     } else {
@@ -5123,11 +5125,11 @@ function renderDashboard() {
                     if (item.hasFakta || item.hasJaringan || item.hasPanduan || item.hasPrivasi || item.hasTryout) {
                         actionHtml = `
                             <div style="display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap;">
-                                <button type="button" class="btn-delete-row" onclick="openDeleteStudentModuleModal('${escapeHtml(item.name)}', '${escapeHtml(item.class)}')" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Pilih modul & hapus nilai untuk siswa ini">
+                                <button type="button" class="btn-delete-row" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'))" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Pilih modul & hapus nilai untuk siswa ini">
                                     🗑️ Hapus Nilai...
                                 </button>
                                 ${item.completionStatus !== 'both' ? `
-                                    <button type="button" class="btn btn-secondary" onclick="remindStudent('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', '${item.completionStatus === 'only_fakta' ? 'only_jaringan' : (item.hasTryout ? 'tryout' : 'only_fakta')}')" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pengingat WhatsApp Sesuai Evaluasi yang Belum">
+                                    <button type="button" class="btn btn-secondary" onclick="remindStudent(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), '${item.completionStatus === 'only_fakta' ? 'only_jaringan' : (item.hasTryout ? 'tryout' : 'only_fakta')}')" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pengingat WhatsApp Sesuai Evaluasi yang Belum">
                                         📲 Ingatkan
                                     </button>
                                 ` : ''}
@@ -5135,7 +5137,7 @@ function renderDashboard() {
                         `;
                     } else {
                         actionHtml = `
-                            <button type="button" class="btn btn-secondary" onclick="remindStudent('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', 'both')" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pengingat WhatsApp Belum Ujian">
+                            <button type="button" class="btn btn-secondary" onclick="remindStudent(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'both')" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pengingat WhatsApp Belum Ujian">
                                 📲 Ingatkan
                             </button>
                         `;
@@ -5216,8 +5218,8 @@ function renderDashboard() {
                                 <button class="btn-detail-row" title="Periksa Lembar Jawaban & Analisis Kesalahan" onclick="openStudentDetailModal(window.currentRenderedRecords[${recordIdx}])">
                                     🔍 Periksa
                                 </button>
-                                ${r.isCheated ? `<button class="btn-detail-row" style="color: #34d399; border-color: rgba(16,185,129,0.4);" title="Setujui siswa melanjutkan kuis kembali" onclick="approveStudentContinueQuiz('', '${escapeHtml(item.name)}', '${escapeHtml(item.class)}', '${filterModule}')">✅ Setujui</button>` : ''}
-                                <button class="btn-delete-row" title="Hapus nilai siswa ini pada modul ini" onclick="openDeleteStudentModuleModal('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', '${filterModule}', ${r.score})">
+                                ${r.isCheated ? `<button class="btn-detail-row" style="color: #34d399; border-color: rgba(16,185,129,0.4);" title="Setujui siswa melanjutkan kuis kembali" onclick="approveStudentContinueQuiz('', decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), '${filterModule}')">✅ Setujui</button>` : ''}
+                                <button class="btn-delete-row" title="Hapus nilai siswa ini pada modul ini" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), '${filterModule}', ${r.score})">
                                     🗑️ Hapus
                                 </button>
                             </td>
@@ -5240,7 +5242,7 @@ function renderDashboard() {
                             <td style="color: var(--text-muted);">-</td>
                             <td style="color: var(--text-muted); font-size: 0.76rem;">Belum Ujian</td>
                             <td style="text-align: center; white-space: nowrap;">
-                                <button class="btn btn-secondary" onclick="remindStudent('${escapeHtml(item.name)}', '${escapeHtml(item.class)}', '${filterModule === modJaringanId ? 'only_jaringan' : (filterModule === modFaktaId ? 'only_fakta' : filterModule)}')" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pesan Pengingat WhatsApp">
+                                <button class="btn btn-secondary" onclick="remindStudent(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), '${filterModule === modJaringanId ? 'only_jaringan' : (filterModule === modFaktaId ? 'only_fakta' : filterModule)}')" style="padding: 4px 10px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pesan Pengingat WhatsApp">
                                     📲 Ingatkan
                                 </button>
                             </td>

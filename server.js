@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const cors = require('cors');
 const mysql = require('mysql2/promise');
 const path = require('path');
@@ -7,6 +8,7 @@ require('dotenv').config();
 const app = express();
 const PORT = process.env.PORT || 3000;
 const PIN_GURU = process.env.PIN_GURU || '2543';
+const PIN_GURU_HASH = crypto.createHash('sha256').update(PIN_GURU).digest('hex');
 
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
@@ -22,10 +24,11 @@ function sanitizeText(str, maxLen = 150) {
         .substring(0, maxLen);
 }
 
-// Middleware Proteksi PIN Guru untuk Endpoint Sensitif
+// Middleware Proteksi PIN Guru untuk Endpoint Sensitif (dukung plaintext PIN maupun SHA-256 x-admin-token)
 function requireTeacherPin(req, res, next) {
-    const pin = req.headers['x-admin-pin'] || req.body.pin || req.query.pin;
-    if (pin !== PIN_GURU) {
+    const pin = req.headers['x-admin-pin'] || (req.body && req.body.pin) || (req.query && req.query.pin);
+    const token = req.headers['x-admin-token'];
+    if (pin !== PIN_GURU && token !== PIN_GURU_HASH) {
         return res.status(401).json({ error: 'Akses ditolak: PIN Guru tidak valid!', success: false });
     }
     next();
@@ -166,7 +169,7 @@ app.post('/api/scores', async (req, res) => {
                 Number(score) || 0,
                 Number(correct) || 0,
                 Number(total) || 15,
-                JSON.stringify(Array.isArray(wrongQuestions) ? wrongQuestions : []),
+                JSON.stringify((wrongQuestions && typeof wrongQuestions === 'object') ? wrongQuestions : []),
                 sanitizeText(duration, 30) || '-',
                 sanitizeText(time, 20) || '-',
                 sanitizeText(date, 30) || '-'
@@ -178,7 +181,7 @@ app.post('/api/scores', async (req, res) => {
     }
 });
 
-// 4. Hapus Data Siswa (Satu Siswa Spesifik atau Reset Total, Diproteksi PIN Guru)
+// 4. Hapus Data Siswa (Satu Siswa Spesifik + opsional moduleId, atau Reset Total, Diproteksi PIN Guru)
 app.delete('/api/scores', requireTeacherPin, async (req, res) => {
     if (!isDbConnected) {
         return res.status(503).json({ error: 'Database MySQL belum terhubung', mysql_connected: false });
@@ -186,18 +189,19 @@ app.delete('/api/scores', requireTeacherPin, async (req, res) => {
     try {
         const cleanName = sanitizeText(req.body && req.body.name, 100);
         const cleanClass = sanitizeText(req.body && req.body.class, 20);
+        const moduleId = sanitizeText(req.body && req.body.moduleId, 80);
         if (cleanName) {
+            let deleteSql = 'DELETE FROM quiz_results WHERE LOWER(TRIM(student_name)) = LOWER(TRIM(?))';
+            const params = [cleanName];
             if (cleanClass) {
-                await pool.query(
-                    "DELETE FROM quiz_results WHERE LOWER(TRIM(student_name)) = LOWER(TRIM(?)) AND REPLACE(UPPER(student_class), ' ', '') = REPLACE(UPPER(?), ' ', '')",
-                    [cleanName, cleanClass]
-                );
-            } else {
-                await pool.query(
-                    'DELETE FROM quiz_results WHERE LOWER(TRIM(student_name)) = LOWER(TRIM(?))',
-                    [cleanName]
-                );
+                deleteSql += " AND REPLACE(UPPER(student_class), ' ', '') = REPLACE(UPPER(?), ' ', '')";
+                params.push(cleanClass);
             }
+            if (moduleId && moduleId !== 'all') {
+                deleteSql += " AND JSON_UNQUOTE(JSON_EXTRACT(wrong_questions, '$.moduleId')) = ?";
+                params.push(moduleId);
+            }
+            await pool.query(deleteSql, params);
             return res.json({ success: true, message: `Data hasil kuis siswa ${cleanName} berhasil dihapus oleh Guru.` });
         }
         await pool.query('TRUNCATE TABLE quiz_results');

@@ -241,6 +241,11 @@ function saveCurrentQuizSession() {
             sessionHintsUsedCount,
             isRemedialSession,
             remedialSourceRecord: slimRemSource,
+            remedialWrongIndices: (isRemedialSession && remedialSourceRecord && Array.isArray(remedialSourceRecord.wrongQuestions))
+                ? remedialSourceRecord.wrongQuestions
+                : null,
+            questionRemainingSec: (typeof questionRemainingSec === 'number' && questionRemainingSec > 0) ? questionRemainingSec : 0,
+            ...(currentActiveModule && currentActiveModule.isCustom && Array.isArray(quizData) && quizData.length > 0 ? { customSessionQuestions: quizData } : {}),
             cheatStrikes: Math.max(0, Number(cheatStrikes) || 0),
             isLockedForTeacherApproval: !!isLockedForTeacherApproval,
             lockReason: lastCheatLockReason || ''
@@ -415,7 +420,7 @@ function checkUnfinishedSession() {
             }
             const modId = elig.modId;
             const lockState = getStudentLockState(data.studentName, data.studentClass, modId);
-            if (data.isLockedForTeacherApproval || lockState.status === 'pending' || lockState.status === 'rejected') {
+            if (lockState.status === 'pending' || lockState.status === 'rejected' || (data.isLockedForTeacherApproval && lockState.status !== 'approved')) {
                 studentName = data.studentName;
                 studentClass = data.studentClass;
                 showTeacherApprovalWaitModal(
@@ -426,6 +431,14 @@ function checkUnfinishedSession() {
                     lockState.status === 'rejected'
                 );
                 return;
+            }
+            if (data.isLockedForTeacherApproval && lockState.status === 'approved') {
+                data.isLockedForTeacherApproval = false;
+                data.cheatStrikes = 0;
+                data._sig = computeSessionChecksum(data);
+                const fixedStr = JSON.stringify(data);
+                sessionStorage.setItem(SESSION_QUIZ_ACTIVE_KEY, fixedStr);
+                try { localStorage.setItem('quizmaster_active_exam_session_backup', fixedStr); } catch (e) { }
             }
             const totalQ = (data.shuffledQuizOrder && data.shuffledQuizOrder.length) || (window.quizData && window.quizData.length) || 20;
             const modTitle = (typeof moduleTitleFor === 'function') ? moduleTitleFor(modId) : modId;
@@ -466,12 +479,12 @@ async function restoreQuizSession() {
 
         // 🛡️ KRUSIAL: Muat bank soal untuk modul sesi terlebih dahulu sebelum merender soal!
         const modId = elig.modId;
+        let loadedQs = [];
         if (window.QuizManager && typeof QuizManager.loadQuestionsForModule === 'function') {
-            const loadedQs = await QuizManager.loadQuestionsForModule(modId);
-            if (Array.isArray(loadedQs) && loadedQs.length > 0) {
-                quizData = loadedQs;
-                window.quizData = loadedQs;
-            }
+            loadedQs = await QuizManager.loadQuestionsForModule(modId);
+        }
+        if ((!Array.isArray(loadedQs) || loadedQs.length === 0) && Array.isArray(data.customSessionQuestions) && data.customSessionQuestions.length > 0) {
+            loadedQs = data.customSessionQuestions;
         }
         if (window.QuizManager) {
             if (typeof QuizManager.setActiveModuleId === 'function') {
@@ -482,6 +495,18 @@ async function restoreQuizSession() {
         }
         if (window.QuizManager && typeof QuizManager.getActiveModule === 'function') {
             currentActiveModule = QuizManager.getActiveModule();
+        }
+        if (data.isRemedialSession) {
+            if (currentActiveModule && Array.isArray(currentActiveModule.remedialQuestions) && currentActiveModule.remedialQuestions.length > 0) {
+                loadedQs = [...currentActiveModule.remedialQuestions];
+            } else if (Array.isArray(data.remedialWrongIndices) && data.remedialWrongIndices.length > 0 && Array.isArray(loadedQs)) {
+                const subset = data.remedialWrongIndices.map(origIdx => loadedQs[origIdx]).filter(q => q && typeof q === 'object');
+                if (subset.length > 0) loadedQs = subset;
+            }
+        }
+        if (Array.isArray(loadedQs) && loadedQs.length > 0) {
+            quizData = loadedQs;
+            window.quizData = loadedQs;
         }
 
         // 🛡️ SECURITY: Pindahkan kunci jawaban ke vault privat & bersihkan window.quizData
@@ -498,7 +523,9 @@ async function restoreQuizSession() {
         isQuizFinishing = false;
         isCheatingTriggered = false;
         isCheatWarningActive = false;
-        cheatStrikes = Math.max(0, Math.min(MAX_CHEAT_STRIKES, Number(data.cheatStrikes) || 0));
+        isLockedForTeacherApproval = false;
+        const restoreMaxTol = (typeof getCheatToleranceLimit === 'function') ? Math.max(MAX_CHEAT_STRIKES, getCheatToleranceLimit()) : MAX_CHEAT_STRIKES;
+        cheatStrikes = Math.max(0, Math.min(restoreMaxTol, Number(data.cheatStrikes) || 0));
 
         studentName = data.studentName;
         studentClass = data.studentClass;
@@ -558,9 +585,22 @@ async function restoreQuizSession() {
             return;
         }
         switchScreen('quiz');
+        if (typeof window !== 'undefined') {
+            initialQuizWidth = window.innerWidth;
+            initialQuizHeight = window.innerHeight;
+        }
         loadQuestion(currentQ);
+        if (TIMER_MAX > 0 && Number(data.questionRemainingSec) > 0 && Number(data.questionRemainingSec) < TIMER_MAX) {
+            startTimer(Number(data.questionRemainingSec));
+        }
         broadcastExamTabLock();
+        if (typeof requestExamWakeLock === 'function') requestExamWakeLock();
         setExamPrivacyShield(false);
+        try {
+            if (typeof isEnforcedFullscreen === 'function' && isEnforcedFullscreen() && !isBrowserInFullscreen()) {
+                enterExamFullscreen();
+            }
+        } catch (e) { }
         setTimeout(startBGM, 200);
         showToast('Sesi kuis berhasil dipulihkan! Lanjutkan misi!', '🚀');
     } catch (e) {
@@ -1102,12 +1142,20 @@ async function checkTeacherApprovalAndResume(manualClick = false) {
         if (typeof cheatVibrationTimer !== 'undefined' && cheatVibrationTimer) { clearInterval(cheatVibrationTimer); cheatVibrationTimer = null; }
         try { navigator.vibrate(0); } catch (e) { }
 
-        // Jika masih di dalam layar kuis, langsung lanjutkan timer dan simpan sesi bersih
+        // Jika masih di dalam layar kuis, langsung lanjutkan timer, proteksi layar & simpan sesi bersih
         if (screens.quiz && screens.quiz.classList.contains('active')) {
             try { saveCurrentQuizSession(); } catch (e) { }
-            if (TIMER_MAX > 0 && questionRemainingSec > 0) {
-                startTimer(questionRemainingSec);
+            try { renderExamWatermark(); } catch (e) { }
+            try { broadcastExamTabLock(); } catch (e) { }
+            try {
+                if (typeof isEnforcedFullscreen === 'function' && isEnforcedFullscreen() && !isBrowserInFullscreen()) {
+                    enterExamFullscreen();
+                }
+            } catch (e) { }
+            if (TIMER_MAX > 0) {
+                startTimer(questionRemainingSec > 0 ? questionRemainingSec : TIMER_MAX);
             }
+            try { if (!bgmMuted && typeof startBGM === 'function') startBGM(); } catch (e) { }
             if (typeof showToast === 'function') {
                 showToast('✅ Guru menyetujui pembukaan kunci! Kuis dilanjutkan.', '🎉');
             }
@@ -1154,6 +1202,8 @@ window.checkTeacherApprovalAndResume = checkTeacherApprovalAndResume;
 function exitLockedExamToHome() {
     stopTeacherApprovalPolling();
     try { saveCurrentQuizSession(); } catch (e) { }
+    isLockedForTeacherApproval = false;
+    _pendingApprovalContext = null;
     setExamPrivacyShield(false);
     isCheatWarningActive = false;
     const modal = document.getElementById('cheat-warning-modal');
@@ -1169,7 +1219,8 @@ window.exitLockedExamToHome = exitLockedExamToHome;
 
 window.onCloudApprovalsUpdated = function () {
     try {
-        if (isLockedForTeacherApproval || (document.getElementById('cheat-warning-modal') && document.getElementById('cheat-warning-modal').classList.contains('active'))) {
+        const activeModal = document.getElementById('cheat-warning-modal');
+        if (isLockedForTeacherApproval && screens.quiz && screens.quiz.classList.contains('active') && activeModal && activeModal.classList.contains('active')) {
             checkTeacherApprovalAndResume(false);
         }
         if (typeof renderTeacherApprovalQueue === 'function') {
@@ -1302,7 +1353,9 @@ function resumeFromCheatWarning() {
     if (TIMER_MAX > 0 && questionRemainingSec > 0) {
         startTimer(questionRemainingSec);
     }
-    showToast(`Peringatan #${cheatStrikes} diterima. Sisa ${MAX_CHEAT_STRIKES - cheatStrikes} kesempatan. Tetap berada di halaman ujian!`, '🛡️');
+    const warnMaxTol = (typeof getCheatToleranceLimit === 'function') ? getCheatToleranceLimit() : MAX_CHEAT_STRIKES;
+    const remTol = Math.max(0, warnMaxTol - cheatStrikes);
+    showToast(`Peringatan #${cheatStrikes} diterima. Sisa ${remTol} kesempatan. Tetap berada di halaman ujian!`, '🛡️');
 }
 
 // 🚨 Anti-Cheating Handler (Immediate Disqualification setelah 3 Strike atau Pelanggaran Fatal)
@@ -1378,6 +1431,9 @@ function acknowledgeCheatPenalty() {
     isCheatingTriggered = false;
     cheatStrikes = 0;
     isCheatWarningActive = false;
+    isLockedForTeacherApproval = false;
+    _pendingApprovalContext = null;
+    stopTeacherApprovalPolling();
     isQuizFinishing = false;
     if (alarmSirenTimer) { clearInterval(alarmSirenTimer); alarmSirenTimer = null; }
     if (cheatVibrationTimer) { clearInterval(cheatVibrationTimer); cheatVibrationTimer = null; }
@@ -3499,6 +3555,10 @@ function nextQuestion() {
     const nextBtn = document.getElementById('btn-next');
 
     if (isFinalQ) {
+        if (isQuizFinishing) {
+            isTransitioningQuestion = false;
+            return true;
+        }
         if (nextBtn) {
             nextBtn.disabled = true;
             nextBtn.innerHTML = '⚡ Mengirim Nilai...';
@@ -3786,8 +3846,11 @@ async function finishQuiz() {
     if (resModuleNameEl) resModuleNameEl.textContent = activeModTitle;
     if (resStudentIdEl) resStudentIdEl.textContent = `${studentName} • ${studentClass}`;
 
-    // 🔄 Langsung auto-download Rapor / Bukti Nilai Resmi (memanfaatkan user gesture klik soal terakhir)
+    // 🔄 Reset status ulasan & catatan auto-download sebelum render sesi baru
+    reviewVisible = false;
+    isTransitioningQuestion = false;
     const autoDlNote = document.getElementById('result-auto-download-note');
+    if (autoDlNote) autoDlNote.style.display = 'none';
     if (window._lastAutoDownloadedProofId !== proofCode) {
         window._lastAutoDownloadedProofId = proofCode;
         try {
@@ -4113,7 +4176,11 @@ async function finishQuiz() {
 
     if (isTryoutSession) {
         if (postponedCard) postponedCard.style.display = 'none';
-        if (btnToggleReview) btnToggleReview.style.display = 'inline-flex';
+        if (reviewSection) reviewSection.style.display = 'none';
+        if (btnToggleReview) {
+            btnToggleReview.style.display = 'inline-flex';
+            btnToggleReview.textContent = '📋 Lihat Review';
+        }
         if (btnExportPdf) {
             btnExportPdf.style.display = 'inline-flex';
             btnExportPdf.innerHTML = '📑 Unduh Rapor Lengkap (PDF)';

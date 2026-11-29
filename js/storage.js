@@ -702,7 +702,7 @@ async function _flushPendingRecordsInner(queue, options) {
             const targetRem = !!(uploadPayload.wrong_questions && uploadPayload.wrong_questions.isRemedial);
             if (!fastKeepalive) {
                 try {
-                    const checkUrl = `${supabaseRestUrl}?student_name=eq.${encodeURIComponent(r.name)}&student_class=eq.${encodeURIComponent(r.class)}&score=eq.${Number(r.score) || 0}&select=id,wrong_questions&limit=10`;
+                    const checkUrl = `${supabaseRestUrl}?student_name=eq.${encodeURIComponent(r.name)}&student_class=eq.${encodeURIComponent(r.class)}&score=eq.${Math.round(Number(r.score) || 0)}&select=id,duration,wrong_questions&limit=10`;
                     const dupRes = await fetch(checkUrl, {
                         headers: { 'apikey': cfg.key, 'Authorization': 'Bearer ' + cfg.key }
                     });
@@ -1064,8 +1064,13 @@ async function _flushPendingRecordsInner(queue, options) {
 
     function goHome() {
         window.onbeforeunload = null;
+        if (window.__deliveryRetryTimer) {
+            clearInterval(window.__deliveryRetryTimer);
+            window.__deliveryRetryTimer = null;
+        }
         stopBGM();
         stopTimer();
+        if (typeof stopTeacherApprovalPolling === 'function') stopTeacherApprovalPolling();
         const nameInp = document.getElementById('input-name');
         const classInp = document.getElementById('input-class');
         if (nameInp) nameInp.value = '';
@@ -1077,8 +1082,15 @@ async function _flushPendingRecordsInner(queue, options) {
         window.__remedialConfirmed = false;
         window.__pendingRemedialRec = null;
         window.isQuizFinishing = false;
+        window.lastQuizResult = null;
+        window.lastQuizScore = null;
+        if (typeof reviewVisible !== 'undefined') reviewVisible = false;
+        if (typeof isLockedForTeacherApproval !== 'undefined') isLockedForTeacherApproval = false;
+        if (typeof _pendingApprovalContext !== 'undefined') _pendingApprovalContext = null;
         const remInd = document.getElementById('quiz-remedial-indicator');
         if (remInd) remInd.style.display = 'none';
+        const autoNote = document.getElementById('result-auto-download-note');
+        if (autoNote) autoNote.style.display = 'none';
 
         switchScreen('home');
         document.querySelectorAll('.header-nav .nav-item').forEach(el => el.classList.remove('active'));

@@ -892,6 +892,8 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
 
     // 4. Hapus sesi kuis aktif jika ada
     try {
+        sessionStorage.removeItem('detektif_active_session_v2');
+        localStorage.removeItem('quizmaster_active_exam_session_backup');
         sessionStorage.removeItem('quizmaster_active_session');
     } catch (e) { }
 }
@@ -921,10 +923,28 @@ async function verifyAndPurgeIfDeletedByTeacher(studentName, studentClass, targe
         clearTimeout(shallowTimeout);
 
         const shallowKeys = (shallowRes.ok ? Object.keys((await shallowRes.json()) || {}) : []);
-        const candidateKeys = new Set([safeModKey, safeAllKey]);
+        const candidateKeys = new Set(['del_all', safeModKey, safeAllKey]);
         shallowKeys.forEach(k => {
             if (k.startsWith('del_') || k.includes('TOMBSTONE')) candidateKeys.add(k);
         });
+
+        let latestLocalSubmitTs = 0;
+        try {
+            const localRecs = (typeof loadRecords === 'function') ? (loadRecords() || []) : [];
+            localRecs.forEach(lr => {
+                if (!lr) return;
+                const lrMod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(lr.moduleId, lr.id, lr.date) : (lr.moduleId || 'modul_detektif_fakta');
+                if (lrMod !== modId) return;
+                const lrName = String(lr.name || '').trim().toLowerCase();
+                const lrCls = String(lr.class || '').replace(/\s+/g, '').toUpperCase();
+                const nOk = (typeof isNameEquivalent === 'function') ? isNameEquivalent(lrName, normName) : (lrName === normName);
+                const cOk = (!normCls || (typeof isClassEquivalent === 'function' ? isClassEquivalent(lrCls, normCls) : lrCls === normCls));
+                if (nOk && cOk) {
+                    const subT = (typeof getRecordSubmitTime === 'function') ? getRecordSubmitTime(lr) : (Number(lr.submittedAt || lr.timestamp) || 0);
+                    if (subT > latestLocalSubmitTs) latestLocalSubmitTs = subT;
+                }
+            });
+        } catch (e) { }
 
         let hasExplicitTombstone = false;
         const hits = await Promise.all(Array.from(candidateKeys).slice(0, 30).map(async k => {
@@ -939,6 +959,10 @@ async function verifyAndPurgeIfDeletedByTeacher(studentName, studentClass, targe
             const sName = String(r.student_name || '').trim().toLowerCase();
             if (sName === '__TOMBSTONE__' || (r.wrong_questions && r.wrong_questions.tombstone)) {
                 const wq = r.wrong_questions || {};
+                const tombTs = Number(wq.timestamp || r.submitted_at) || 0;
+                if (latestLocalSubmitTs > 0 && tombTs > 0 && latestLocalSubmitTs > tombTs) {
+                    continue; // Nilai lokal baru dikirim SETELAH tombstone dibuat -> jangan hapus!
+                }
                 if (wq.deletedAll) {
                     hasExplicitTombstone = true;
                     break;
