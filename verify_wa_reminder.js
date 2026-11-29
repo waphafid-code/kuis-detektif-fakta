@@ -314,6 +314,51 @@ test('Test 8: All Passed Case produces celebratory message with no remedial or u
     assert(!previewText.includes('Daftar Siswa Mengikuti Remedial'));
 });
 
+test('Test 9: Exhausted remedial (< 80 after genuine remedial) excluded from WA reminder, unsubmitted & passed-but-not-remedial still reminded', () => {
+    const sandbox = setupSandbox([
+        { name: 'ADITYA PUTRA PRATAMA', class: 'X E 1', score: 90, moduleId: 'modul_jaringan_keamanan' },
+        { name: 'AISAH PUTRI KARLINA YENTI', class: 'X E 1', score: 65, isRemedial: false, moduleId: 'modul_jaringan_keamanan' },
+        { name: 'ALEESYA NADIRAH', class: 'X E 1', score: 74, originalScore: 60, remedialScore: 74, isRemedial: true, remedialAttempt: true, date: '23/11/2026', moduleId: 'modul_jaringan_keamanan' }
+    ]);
+
+    sandbox.document.getElementById('wa-remind-class').value = 'X E 1';
+    sandbox.document.getElementById('wa-remind-module').value = 'modul_jaringan_keamanan';
+    sandbox.window.setWaReminderCategory('all');
+    sandbox.window.updateWaReminderPreview();
+
+    const badgeUnsub = Number(sandbox.document.getElementById('wa-badge-unsubmitted').textContent);
+    const badgeRemedial = Number(sandbox.document.getElementById('wa-badge-remedial').textContent);
+    const badgePassed = Number(sandbox.document.getElementById('wa-badge-passed').textContent);
+
+    // 36 roster: 33 unsubmitted, 1 still needs remedial (AISAH), 1 passed >= 80 (ADITYA), 1 exhausted remedial < 80 (ALEESYA - neither in remedial nor passed!)
+    assert.strictEqual(badgeUnsub, 33, '33 unsubmitted');
+    assert.strictEqual(badgeRemedial, 1, 'Only AISAH (not yet remedial) should be counted in remedial');
+    assert.strictEqual(badgePassed, 1, 'Only ADITYA (>= 80) should be counted in passed');
+
+    const previewText = sandbox.document.getElementById('wa-remind-preview-text').value;
+    assert(previewText.includes('Daftar Siswa Belum Mengikuti Kuis (33 Siswa)'), 'Unsubmitted list must remind the 33 students');
+    assert(previewText.includes('Daftar Siswa Mengikuti Remedial (1 Siswa)'), 'Remedial list must only count 1 student');
+    assert(previewText.includes('AISAH PUTRI KARLINA YENTI'), 'AISAH (< 80, no remedial yet) must be reminded');
+    assert(!previewText.includes('ALEESYA NADIRAH'), 'ALEESYA (already remedial once and still < 80) must NOT be listed');
+    assert(!previewText.includes('ADITYA PUTRA PRATAMA'), 'ADITYA (passed) must NOT be listed');
+
+    // Now test case where nobody is unsubmitted and nobody needs remedial, only exhausted < 80 exists: no false >= 80 lie!
+    const rosterList = sandbox.STUDENT_ROSTER['X E 1'] || [];
+    const mixedRecs = rosterList.map((name, i) => i === 0
+        ? { name, class: 'X E 1', score: 68, originalScore: 50, remedialScore: 68, isRemedial: true, remedialAttempt: true, date: '23/11/2026', moduleId: 'modul_jaringan_keamanan' }
+        : { name, class: 'X E 1', score: 85, moduleId: 'modul_jaringan_keamanan' }
+    );
+    const sandbox2 = setupSandbox(mixedRecs);
+    sandbox2.document.getElementById('wa-remind-class').value = 'X E 1';
+    sandbox2.document.getElementById('wa-remind-module').value = 'modul_jaringan_keamanan';
+    sandbox2.window.setWaReminderCategory('remedial');
+    sandbox2.window.updateWaReminderPreview();
+
+    const remOnlyText = sandbox2.document.getElementById('wa-remind-preview-text').value;
+    assert(!remOnlyText.includes('telah mencapai batas KKM (>= 80)'), 'Must NOT falsely claim all reached KKM >= 80 when exhausted remedial < 80 exists');
+    assert(!remOnlyText.includes(rosterList[0]), 'Exhausted remedial student must NOT appear in remedial category preview');
+});
+
 console.log('\n════════════════════════════════════════════════════════════════');
 console.log(`📊 FINAL RESULT: ${passCount} / ${passCount + failCount} TESTS PASSED`);
 if (failCount === 0) {

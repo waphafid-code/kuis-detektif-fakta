@@ -27,7 +27,7 @@ global.STUDENT_ROSTER = {
     'X E 2': ['Karina Ahmad', 'Melisa Syahruni', 'Zahrani Sakinah']
 };
 global.loadRecords = () => [
-    { name: 'Karina Ahmad', class: 'X E 2', score: 71, isRemedial: true, moduleId: 'modul_detektif_fakta' },
+    { name: 'Karina Ahmad', class: 'X E 2', score: 71, isRemedial: false, moduleId: 'modul_detektif_fakta' },
     { name: 'Melisa Syahruni', class: 'X E 2', score: 80, remedialScore: 80, isRemedial: true, moduleId: 'modul_detektif_fakta' }
     // Zahrani Sakinah has not taken it
 ];

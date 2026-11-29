@@ -3762,6 +3762,7 @@ function updateWaReminderPreview() {
     const unsubmitted = [];
     const remedial = [];
     const passed = [];
+    let hasExhaustedRemedialFail = false;
     let totalRoster = 0;
 
     classes.forEach(c => {
@@ -3789,6 +3790,7 @@ function updateWaReminderPreview() {
             const modsToCheck = (selectedModule === 'all') ? WA_REMINDER_MODULES.map(m => m.id) : [selectedModule];
             const missingMods = [];
             const remedialMods = [];
+            const exhaustedFailedMods = [];
             modsToCheck.forEach(modId => {
                 const recs = studentAllRecs.filter(r => {
                     const rMod = (typeof normalizeModuleId === 'function')
@@ -3799,12 +3801,22 @@ function updateWaReminderPreview() {
                 if (recs.length === 0) { missingMods.push(modId); return; }
                 // Nilai efektif = terbaik antara nilai awal dan nilai remedial
                 const best = Math.max(...recs.map(r => Math.max(Number(r.score) || 0, Number(r.remedialScore) || 0)));
-                if (best < 80) remedialMods.push({ id: modId, score: best });
+                if (best < 80) {
+                    const hasUsedRemedial = recs.some(r => (typeof isGenuineStudentRemedial === 'function')
+                        ? isGenuineStudentRemedial(r)
+                        : (!r.isCheated && !r.adjustedByTeacher && (!!r.remedialAttempt || !!r.isRemedial)));
+                    if (hasUsedRemedial) {
+                        exhaustedFailedMods.push({ id: modId, score: best });
+                    } else {
+                        remedialMods.push({ id: modId, score: best });
+                    }
+                }
             });
 
             if (missingMods.length > 0) unsubmitted.push({ name, class: c, mods: missingMods });
             if (remedialMods.length > 0) remedial.push({ name, class: c, mods: remedialMods, score: Math.min(...remedialMods.map(m => m.score)) });
-            if (missingMods.length === 0 && remedialMods.length === 0) passed.push({ name, class: c });
+            if (exhaustedFailedMods.length > 0) hasExhaustedRemedialFail = true;
+            if (missingMods.length === 0 && remedialMods.length === 0 && exhaustedFailedMods.length === 0) passed.push({ name, class: c });
         });
     });
 
@@ -3854,12 +3866,20 @@ function updateWaReminderPreview() {
             });
             text += `\n`;
         } else if (cat === 'remedial') {
-            text += `Seluruh siswa kelas ${classTitle} telah mencapai batas KKM (>= 80).\n\n`;
+            if (hasExhaustedRemedialFail) {
+                text += `Tidak ada siswa kelas ${classTitle} yang masih perlu mengikuti remedial (kesempatan remedial maksimal 1 kali).\n\n`;
+            } else {
+                text += `Seluruh siswa kelas ${classTitle} telah mencapai batas KKM (>= 80).\n\n`;
+            }
         }
     }
 
     if (cat === 'all' && unsubmitted.length === 0 && remedial.length === 0) {
-        text += `Seluruh siswa kelas ${classTitle} telah menyelesaikan kuis dan mencapai batas KKM (>= 80).\n\n`;
+        if (hasExhaustedRemedialFail) {
+            text += `Seluruh siswa kelas ${classTitle} telah mengikuti kuis dan tidak ada tanggungan remedial tersisa.\n\n`;
+        } else {
+            text += `Seluruh siswa kelas ${classTitle} telah menyelesaikan kuis dan mencapai batas KKM (>= 80).\n\n`;
+        }
     }
 
     text += `--------------------------------------------------\n`;
