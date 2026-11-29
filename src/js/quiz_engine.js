@@ -3870,6 +3870,8 @@ async function finishQuiz() {
     const proofPill = document.getElementById('proof-status-pill');
     const proofTime = document.getElementById('proof-timestamp-badge');
     const proofDetail = document.getElementById('proof-details-text');
+    const unsentWarnCardInit = document.getElementById('unsent-result-warning-card');
+    if (unsentWarnCardInit) unsentWarnCardInit.style.display = 'none';
 
     // 🔁 Label status sesuai progres pengiriman cloud (berubah ke BUKTI RESMI hanya saat 100% terkonfirmasi)
     const proofTitleEl = document.getElementById('proof-title-text');
@@ -3903,9 +3905,14 @@ async function finishQuiz() {
         const pDesc = pCard ? pCard.querySelector('p') : null;
         const pBadge = document.getElementById('review-postponed-badge');
         const noteAutoEl = document.getElementById('result-auto-download-note');
+        const warnCard = document.getElementById('unsent-result-warning-card');
+        const warnTitle = document.getElementById('unsent-result-warning-title');
+        const warnMsg = document.getElementById('unsent-result-warning-msg');
+        const warnBtn = document.getElementById('btn-retry-unsent-result');
         const safeDest = typeof escapeHtml === 'function' ? escapeHtml(destName) : destName;
 
         if (state === 'full') {
+            if (warnCard) warnCard.style.display = 'none';
             if (proofTitleEl) {
                 proofTitleEl.textContent = isRemedialSession ? 'BUKTI RESMI: HASIL REMEDIAL TERVERIFIKASI' : 'BUKTI RESMI: HASIL UJIAN TERVERIFIKASI';
                 if (proofTitleEl.style) proofTitleEl.style.color = '#10b981';
@@ -3930,7 +3937,24 @@ async function finishQuiz() {
                 pDesc.innerHTML = 'Nilai Anda telah <strong>terkonfirmasi masuk di Server Dasbor Guru</strong> <strong>Bpk. MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.</strong> Untuk mencegah kecurangan dan kebocoran soal kuis harian, laporan kunci jawaban dilindungi oleh guru.';
             }
             if (pBadge) pBadge.innerHTML = '✅ Status: <strong>Terkonfirmasi Masuk Server Guru (Firebase &amp; Supabase)</strong>';
+            if (typeof refreshHomeUnsentWarningBanner === 'function') refreshHomeUnsentWarningBanner();
         } else if (state === 'partial') {
+            if (warnCard) {
+                warnCard.style.display = 'block';
+                warnCard.style.background = 'rgba(245, 158, 11, 0.15)';
+                warnCard.style.borderColor = '#f59e0b';
+            }
+            if (warnTitle) {
+                warnTitle.textContent = `⚠️ NILAI BARU MASUK KE ${destName.toUpperCase()} — BELUM LENGKAP!`;
+                if (warnTitle.style) warnTitle.style.color = '#d97706';
+            }
+            if (warnMsg) {
+                warnMsg.textContent = `Nilai ${displayScore}/100 baru masuk ke ${destName}. Tetap buka layar HP ini dan nyalakan internet hingga sinkronisasi ke kedua server Guru selesai (HIJAU).`;
+            }
+            if (warnBtn) {
+                warnBtn.disabled = false;
+                warnBtn.textContent = '📤 Lengkapi Pengiriman ke Server Guru';
+            }
             if (proofTitleEl) {
                 proofTitleEl.textContent = 'STATUS PENGIRIMAN: TERKIRIM PARSIAL (BELUM LENGKAP)';
                 if (proofTitleEl.style) proofTitleEl.style.color = '#f59e0b';
@@ -3946,7 +3970,29 @@ async function finishQuiz() {
                 pDesc.innerHTML = `⚠️ Nilai baru masuk ke <strong>${safeDest}</strong>, masih menyinkronkan ke server guru lainnya. Jangan tutup halaman ini sebelum status hijau.`;
             }
             if (pBadge) pBadge.innerHTML = `⚠️ Status: <strong>Terkirim Parsial (${safeDest}) — Jangan Tutup Halaman</strong>`;
+            if (typeof refreshHomeUnsentWarningBanner === 'function') refreshHomeUnsentWarningBanner();
         } else if (state === 'failed' || state === 'error') {
+            if (warnCard) {
+                warnCard.style.display = 'block';
+                warnCard.style.background = 'rgba(239, 68, 68, 0.16)';
+                warnCard.style.borderColor = '#ef4444';
+            }
+            if (warnTitle) {
+                warnTitle.textContent = '⛔ PERINGATAN: NILAI BELUM TERKIRIM KE SERVER GURU!';
+                if (warnTitle.style) warnTitle.style.color = '#ef4444';
+            }
+            if (warnMsg) {
+                warnMsg.textContent = `Koneksi HP terputus atau server sedang sibuk. Nilai ${displayScore}/100 BELUM masuk ke Dasbor Guru! JANGAN tutup tab ini — aktifkan paket data/Wi-Fi lalu ketuk tombol di bawah sampai peringatan ini hilang.`;
+            }
+            if (warnBtn) {
+                warnBtn.disabled = false;
+                warnBtn.textContent = '📤 Kirim Ulang Nilai Sekarang';
+            }
+            try { if (typeof sfxWrong === 'function') sfxWrong(); } catch (e) { }
+            try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate([220, 100, 220]); } catch (e) { }
+            if (typeof showToast === 'function') {
+                showToast('⛔ Nilai BELUM terkirim ke server Guru! Nyalakan internet & ketuk Kirim Ulang.', '🚨');
+            }
             if (proofTitleEl) {
                 proofTitleEl.textContent = 'PERINGATAN: NILAI BELUM TERKIRIM KE SERVER GURU';
                 if (proofTitleEl.style) proofTitleEl.style.color = '#ef4444';
@@ -3965,6 +4011,7 @@ async function finishQuiz() {
                 pDesc.innerHTML = '⛔ <strong>NILAI BELUM MASUK KE SERVER DASBOR GURU</strong> karena koneksi gagal. Nyalakan internet dan ketuk tombol kirim ulang di atas, jangan tutup halaman sebelum status hijau.';
             }
             if (pBadge) pBadge.innerHTML = '🔴 Status: <strong>BELUM MASUK DATABASE GURU — Koneksi Gagal</strong>';
+            if (typeof refreshHomeUnsentWarningBanner === 'function') refreshHomeUnsentWarningBanner();
         }
     };
 
@@ -4962,10 +5009,13 @@ window.addEventListener('pagehide', () => {
     }
 });
 window.addEventListener('beforeunload', (e) => {
-    // Jika pengiriman nilai ke cloud sedang berlangsung (1-2 detik terakhir), tahan penutupan tab sebentar
-    if (window._isCloudSaveInFlight) {
+    const hasPendingOutbox = (typeof getPendingRecords === 'function' && (getPendingRecords() || []).length > 0);
+    // Jika pengiriman nilai masih berjalan ATAU masih ada nilai yang gagal terkirim di HP siswa, cegah penutupan tab tanpa sengaja
+    if (window._isCloudSaveInFlight || hasPendingOutbox) {
         e.preventDefault();
-        e.returnValue = 'Nilai ujian Anda sedang dikirim ke Server Guru. Tunggu 1-2 detik hingga status hijau!';
+        e.returnValue = hasPendingOutbox
+            ? 'PERINGATAN: Masih ada nilai yang BELUM TERKIRIM ke Server Guru di HP ini! Jangan tutup halaman sebelum terkirim.'
+            : 'Nilai ujian Anda sedang dikirim ke Server Guru. Tunggu 1-2 detik hingga status hijau!';
         return e.returnValue;
     }
     // Reload diperbolehkan: tampilkan konfirmasi browser dan pulihkan sesi dari backup.
@@ -5025,6 +5075,103 @@ if (typeof document !== 'undefined') {
 }
 
 // Background Sync Queue for Offline Submissions (terpadu dengan outbox storage.js)
+function refreshHomeUnsentWarningBanner() {
+    if (typeof document === 'undefined') return;
+    const banner = document.getElementById('home-unsent-warning-banner');
+    const textEl = document.getElementById('home-unsent-warning-text');
+    const btn = document.getElementById('btn-retry-home-unsent');
+    if (!banner) return;
+    const pending = (typeof getPendingRecords === 'function') ? (getPendingRecords() || []) : [];
+    if (pending.length === 0) {
+        banner.style.display = 'none';
+        return;
+    }
+    const latestRec = (pending[pending.length - 1] && pending[pending.length - 1].record) || {};
+    const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s => String(s || ''));
+    const who = latestRec.name ? `${esc(latestRec.name)} (${esc(latestRec.class || '-')})` : 'Siswa';
+    const mod = esc(latestRec.moduleTitle || latestRec.moduleId || 'Kuis');
+    const sc = Number(latestRec.score) || 0;
+    if (textEl) {
+        textEl.innerHTML = `⛔ <strong>ADA ${pending.length} NILAI BELUM TERKIRIM KE SERVER GURU DI HP INI!</strong><br><span style="font-weight:500;">Terakhir: ${who} • ${mod} (Skor ${sc}). Aktifkan internet lalu ketuk tombol di samping:</span>`;
+    }
+    if (btn) {
+        btn.disabled = false;
+        btn.textContent = '📤 Kirim Sekarang';
+    }
+    banner.style.display = 'flex';
+}
+window.refreshHomeUnsentWarningBanner = refreshHomeUnsentWarningBanner;
+
+async function retryUnsentDeliveryNow() {
+    const btn = document.getElementById('btn-retry-unsent-result');
+    const pill = document.getElementById('proof-status-pill');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Mencoba Mengirim ke Server Guru...';
+    }
+    if (pill && typeof pill.onclick === 'function') {
+        try { await pill.onclick(); } catch (e) { }
+    } else if (typeof syncPendingOfflineRecords === 'function') {
+        try { await syncPendingOfflineRecords(); } catch (e) { }
+    }
+    const pendingLeft = (typeof getPendingRecords === 'function') ? (getPendingRecords() || []).length : 0;
+    if (pendingLeft > 0) {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '📤 Masih Gagal — Cek Sinyal & Ketuk Lagi';
+        }
+        if (typeof showToast === 'function') {
+            showToast('⚠️ Server belum merespons. Pastikan kuota/Wi-Fi aktif lalu coba lagi!', '⚠️');
+        }
+    }
+    refreshHomeUnsentWarningBanner();
+}
+window.retryUnsentDeliveryNow = retryUnsentDeliveryNow;
+
+async function retryUnsentRecordsFromHome() {
+    const btn = document.getElementById('btn-retry-home-unsent');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Mengirim...';
+    }
+    const synced = await syncPendingOfflineRecords();
+    refreshHomeUnsentWarningBanner();
+    const stillPending = (typeof getPendingRecords === 'function') ? (getPendingRecords() || []).length : 0;
+    if (stillPending === 0) {
+        try { if (typeof sfxCorrect === 'function') sfxCorrect(); } catch (e) { }
+        if (typeof showToast === 'function') {
+            showToast(`🟢 Berhasil! ${synced || 1} nilai tertunda kini masuk ke Server Guru.`, '✅');
+        }
+    } else {
+        try { if (typeof sfxWrong === 'function') sfxWrong(); } catch (e) { }
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '📤 Coba Kirim Lagi';
+        }
+        if (typeof showToast === 'function') {
+            showToast(`⛔ Masih ada ${stillPending} nilai belum terkirim. Cek koneksi internet Anda!`, '🚨');
+        }
+    }
+}
+window.retryUnsentRecordsFromHome = retryUnsentRecordsFromHome;
+
+function confirmGoHomeFromResult() {
+    const st = (typeof window !== 'undefined') ? window.lastCloudDeliveryStatus : null;
+    const isCurrentConfirmed = !!(st && st.savedToFirebase && st.savedToSupabase);
+    const hasPending = (typeof getPendingRecords === 'function') && (getPendingRecords() || []).length > 0;
+    if (!isCurrentConfirmed || hasPending) {
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+            const proceed = window.confirm('⛔ PERINGATAN: Nilai Anda BELUM TERKONFIRMASI masuk ke Server Guru!\n\nNyalakan internet & ketuk "Kirim Ulang Nilai Sekarang" hingga status HIJAU.\n\nTetap keluar ke beranda sekarang?');
+            if (!proceed) {
+                retryUnsentDeliveryNow();
+                return;
+            }
+        }
+    }
+    if (typeof goHome === 'function') goHome();
+}
+window.confirmGoHomeFromResult = confirmGoHomeFromResult;
+
 async function syncPendingOfflineRecords() {
     try {
         let syncedTotal = 0;
@@ -5033,6 +5180,7 @@ async function syncPendingOfflineRecords() {
             if (typeof rescueLocalUnsyncedRecords === 'function') {
                 syncedTotal += (await rescueLocalUnsyncedRecords()) || 0;
             }
+            refreshHomeUnsentWarningBanner();
             return syncedTotal;
         }
         const raw = localStorage.getItem('quizmaster_offline_pending_sync');
@@ -5066,10 +5214,13 @@ async function syncPendingOfflineRecords() {
 }
 window.syncPendingOfflineRecords = syncPendingOfflineRecords;
 
-if (typeof window !== 'undefined' && typeof navigator !== 'undefined' && navigator.onLine) {
-    setTimeout(() => {
-        if (typeof syncPendingOfflineRecords === 'function') {
-            syncPendingOfflineRecords().catch(() => { });
-        }
-    }, 2500);
+if (typeof window !== 'undefined') {
+    refreshHomeUnsentWarningBanner();
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+        setTimeout(() => {
+            if (typeof syncPendingOfflineRecords === 'function') {
+                syncPendingOfflineRecords().catch(() => { });
+            }
+        }, 2500);
+    }
 }

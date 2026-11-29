@@ -1091,8 +1091,11 @@ async function _flushPendingRecordsInner(queue, options) {
         if (remInd) remInd.style.display = 'none';
         const autoNote = document.getElementById('result-auto-download-note');
         if (autoNote) autoNote.style.display = 'none';
+        const warnCard = document.getElementById('unsent-result-warning-card');
+        if (warnCard) warnCard.style.display = 'none';
 
         switchScreen('home');
+        if (typeof refreshHomeUnsentWarningBanner === 'function') refreshHomeUnsentWarningBanner();
         document.querySelectorAll('.header-nav .nav-item').forEach(el => el.classList.remove('active'));
         const homeNav = document.getElementById('nav-btn-home');
         if (homeNav) homeNav.classList.add('active');

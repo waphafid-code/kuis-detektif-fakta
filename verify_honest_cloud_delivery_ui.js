@@ -17,6 +17,12 @@ async function testNoFalseSafetyClaimsWhenCloudFailsOrPending() {
         'result-auto-download-note': { style: { display: 'none' } },
         'proof-id-code': { textContent: '' },
         'submission-proof-banner': { style: {} },
+        'unsent-result-warning-card': { style: { display: 'none' } },
+        'unsent-result-warning-title': { textContent: '' },
+        'unsent-result-warning-msg': { textContent: '' },
+        'btn-retry-unsent-result': { style: {}, disabled: false, textContent: '' },
+        'home-unsent-warning-banner': { style: { display: 'none' } },
+        'home-unsent-warning-text': { innerHTML: '', textContent: '' },
         'proof-status-pill': { innerHTML: '', style: {}, onclick: null },
         'proof-timestamp-badge': { textContent: '' },
         'proof-details-text': { innerHTML: '' },
@@ -120,9 +126,11 @@ async function testNoFalseSafetyClaimsWhenCloudFailsOrPending() {
     assert.ok(!fakeEls['proof-details-text'].innerHTML.includes('Tersimpan aman'), 'Saat gagal kirim ke server, DILARANG keras menampilkan kata "Tersimpan aman"!');
     assert.ok(!fakeEls['proof-title-text'].textContent.includes('BUKTI RESMI: HASIL UJIAN TERVERIFIKASI'), 'Saat gagal kirim ke server, #proof-title-text DILARANG menampilkan "BUKTI RESMI: HASIL UJIAN TERVERIFIKASI"!');
     assert.ok(fakeEls['proof-title-text'].textContent.includes('BELUM TERKIRIM'), 'Saat gagal kirim ke server, #proof-title-text harus memperingatkan BELUM TERKIRIM!');
+    assert.strictEqual(fakeEls['unsent-result-warning-card'].style.display, 'block', 'Saat gagal kirim, #unsent-result-warning-card wajib muncul mencolok di HP siswa!');
+    assert.ok(fakeEls['unsent-result-warning-title'].textContent.includes('BELUM TERKIRIM'), 'Judul warning card HP siswa harus tegas menyebut BELUM TERKIRIM!');
     assert.ok(fakeEls['proof-status-pill'].style.background === '#ef4444' || fakeEls['proof-status-pill'].innerHTML.includes('GAGAL'), 'Saat gagal total, pill status harus merah/peringatan keras bahwa nilai BELUM masuk database!');
     assert.ok(!fakeEls['result-desc'].textContent.includes('Nilai telah tersimpan dan terkirim'), 'Saat gagal kirim ke server, result-desc harus memperingatkan bahwa nilai BELUM tercatat di Dasbor Guru!');
-    console.log('✅ Test 1 PASS: UI hasil tidak pernah berbohong saat cloud pending ataupun gagal.');
+    console.log('✅ Test 1 PASS: UI hasil tidak pernah berbohong saat cloud pending ataupun gagal + tampilkan warning card HP siswa.');
 }
 
 function testStaticSourcesContainZeroFalseSafetyWording() {
@@ -261,10 +269,74 @@ function testHtmlFallbackAndTryoutPdfIncludeCloudStatus() {
     console.log('✅ Test 3 PASS: PDF & HTML fallback 100% jujur di kondisi gagal, menunggu, dan terkirim penuh.');
 }
 
+async function testHomeUnsentWarningAndBeforeUnloadGuard() {
+    const fakeEls = {
+        'home-unsent-warning-banner': { style: { display: 'none' } },
+        'home-unsent-warning-text': { innerHTML: '', textContent: '' },
+        'btn-retry-home-unsent': { disabled: false, textContent: '📤 Kirim Sekarang' }
+    };
+    const listeners = {};
+    const lsMap = new Map();
+    const win = {
+        addEventListener: (ev, fn) => { listeners[ev] = listeners[ev] || []; listeners[ev].push(fn); },
+        dispatchEvent: () => {},
+        location: { hostname: '' },
+        confirm: () => false
+    };
+    const ctx = vm.createContext({
+        window: win,
+        document: {
+            getElementById: id => fakeEls[id] || null,
+            addEventListener: () => {},
+            querySelector: () => null,
+            querySelectorAll: () => [],
+            body: { classList: { add: () => {}, remove: () => {}, contains: () => false } }
+        },
+        localStorage: {
+            getItem: k => lsMap.has(k) ? lsMap.get(k) : null,
+            setItem: (k, v) => lsMap.set(k, String(v)),
+            removeItem: k => lsMap.delete(k)
+        },
+        sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+        navigator: { onLine: true },
+        requestAnimationFrame: () => {},
+        setTimeout: () => 1,
+        clearTimeout: () => {},
+        setInterval: () => 1,
+        clearInterval: () => {},
+        console, Date, Math, JSON, Set, Map, Array, Object, String, Number, Boolean, Promise, Error
+    });
+    ctx.window.window = ctx.window;
+    vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/storage.js'), 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, 'js/quiz_engine.js'), 'utf8'), ctx);
+
+    // Put 1 unsent record into outbox
+    ctx.queueRecordForSync({ name: 'HANIFA ZAHFALETA', class: 'X E 4', moduleId: 'modul_detektif_fakta', score: 80, submissionProofId: 'P-HANIFA-80', timestamp: Date.now() }, { syncedFb: false, syncedSb: false });
+    ctx.refreshHomeUnsentWarningBanner();
+    assert.strictEqual(fakeEls['home-unsent-warning-banner'].style.display, 'flex', 'Banner peringatan beranda wajib muncul saat ada nilai belum terkirim di HP siswa!');
+    assert.ok(fakeEls['home-unsent-warning-text'].innerHTML.includes('HANIFA ZAHFALETA'), 'Banner beranda harus menyebut nama siswa yang nilainya belum terkirim!');
+
+    // beforeunload must block closing tab while outbox still has unsent score even if _isCloudSaveInFlight is false
+    ctx.window._isCloudSaveInFlight = false;
+    let prevented = false;
+    const ev = { preventDefault: () => { prevented = true; }, returnValue: '' };
+    (listeners.beforeunload || []).forEach(fn => fn(ev));
+    assert.strictEqual(prevented, true, 'beforeunload wajib mencegah tab ditutup saat masih ada nilai belum terkirim di outbox HP!');
+
+    // Check HTML elements exist in both index.html and kuis_interaktif_dasbor_guru.html
+    for (const f of ['index.html', 'kuis_interaktif_dasbor_guru.html']) {
+        const html = fs.readFileSync(path.join(__dirname, f), 'utf8');
+        assert.ok(html.includes('id="unsent-result-warning-card"'), `${f} missing #unsent-result-warning-card`);
+        assert.ok(html.includes('id="home-unsent-warning-banner"'), `${f} missing #home-unsent-warning-banner`);
+    }
+    console.log('✅ Test 4 PASS: Banner peringatan Beranda HP siswa, tombol kirim ulang, dan beforeunload outbox guard aktif.');
+}
+
 (async () => {
     await testNoFalseSafetyClaimsWhenCloudFailsOrPending();
     testStaticSourcesContainZeroFalseSafetyWording();
     testHtmlFallbackAndTryoutPdfIncludeCloudStatus();
+    await testHomeUnsentWarningAndBeforeUnloadGuard();
     console.log('ALL HONEST CLOUD DELIVERY UI TESTS PASSED!');
 })().catch(err => {
     console.error('❌ FAIL:', err);
