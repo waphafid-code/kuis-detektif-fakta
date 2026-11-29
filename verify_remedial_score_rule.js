@@ -9,9 +9,19 @@ for (const base of ['js', 'src/js']) {
   const R = (score, orig, rem) => ({ ...b, score, isRemedial: true, originalScore: orig, remedialScore: rem });
   const cases = [
     [[{ ...b, score: 60 }, R(95, 60, 95)], 80], [[{ ...b, score: 60 }, R(40, 60, 40)], 60], [[{ ...b, score: 60 }, R(70, 60, 70)], 70],
-    [[{ ...b, score: 60 }, R(80, 60, 80)], 80], [[R(95, 60, 95), { ...b, score: 60 }], 80], [[{ ...b, score: 60 }, { ...b, score: 95, isRemedial: true }], 80], [[{ ...b, score: 85 }], 85]
+    [[{ ...b, score: 60 }, R(80, 60, 80)], 80], [[R(95, 60, 95), { ...b, score: 60 }], 80], [[{ ...b, score: 60 }, { ...b, score: 95, isRemedial: true }], 80], [[{ ...b, score: 85 }], 85],
+    // Kasus nyata DB: remedial lebih rendah dengan originalScore: null tidak boleh menurunkan nilai awal (74/57)
+    [[{ ...b, score: 74 }, { ...b, score: 43, isRemedial: true, originalScore: null, remedialScore: 43 }], 74],
+    [[{ ...b, score: 43, isRemedial: true, originalScore: null, remedialScore: 43 }, { ...b, score: 74 }], 74]
   ];
   cases.forEach(([l, exp], i) => assert.strictEqual(merge(l.slice(0, 1), l.slice(1))[0].score, exp, `${base} kasus ${i + 1}`));
-  console.log(`  ✅ PASS: ${base}: aturan nilai tertinggi & patok 80 (${cases.length} kasus)`);
+  // Kasus 3-record order-independent: 2 duplikat remedial (orig: null) digabung dulu sebelum record awal (74)
+  const threeStep = merge(
+    [{ ...b, score: 43, isRemedial: true, originalScore: null, remedialScore: 43 }],
+    [{ ...b, score: 43, isRemedial: true, originalScore: null, remedialScore: 43 }, { ...b, score: 74 }]
+  );
+  assert.strictEqual(threeStep[0].score, 74, `${base}: nilai awal 74 tidak boleh turun oleh remedial 43 dalam urutan 3-record`);
+  assert.strictEqual(threeStep[0].remedialScore, 43, `${base}: remedialScore mentah 43 harus tetap terjaga`);
+  console.log(`  ✅ PASS: ${base}: aturan nilai tertinggi & patok 80 (${cases.length + 1} kasus)`);
 }
 process.exit(0);

@@ -137,11 +137,23 @@ function mergeRecordsList(existingList, incomingList) {
         } else {
             const cur = map.get(k);
             // 🏆 AMBIL NILAI TERTINGGI: Selalu pertahankan skor tertinggi dari seluruh percobaan
-            const origScore = (cur.originalScore !== undefined && cur.originalScore !== null)
-                ? Number(cur.originalScore)
-                : ((item.originalScore !== undefined && item.originalScore !== null)
-                    ? Number(item.originalScore)
-                    : Math.min(Number(cur.score) || 0, Number(item.score) || 0));
+            const curHasOrig = cur.originalScore !== undefined && cur.originalScore !== null;
+            const itemHasOrig = item.originalScore !== undefined && item.originalScore !== null;
+            let resolvedOrigScore = null;
+            if (curHasOrig && itemHasOrig) {
+                resolvedOrigScore = Math.max(Number(cur.originalScore) || 0, Number(item.originalScore) || 0);
+            } else if (curHasOrig) {
+                resolvedOrigScore = Number(cur.originalScore) || 0;
+            } else if (itemHasOrig) {
+                resolvedOrigScore = Number(item.originalScore) || 0;
+            } else if (cur.isRemedial && !item.isRemedial) {
+                resolvedOrigScore = Number(item.score) || 0;
+            } else if (item.isRemedial && !cur.isRemedial) {
+                resolvedOrigScore = Number(cur.score) || 0;
+            }
+            const origScore = resolvedOrigScore !== null
+                ? resolvedOrigScore
+                : Math.max(Number(cur.score) || 0, Number(item.score) || 0);
             const remedialSourceObj = [item, cur].find(x => x && x.isRemedial && !x.adjustedByTeacher);
             const isRem = !!(cur.isRemedial || item.isRemedial) && (origScore < 80);
             const bestScore = Math.max(Number(cur.score) || 0, Number(item.score) || 0);
@@ -183,7 +195,7 @@ function mergeRecordsList(existingList, incomingList) {
                 submissionProofId: higher.submissionProofId || item.submissionProofId || cur.submissionProofId || higher.id,
                 ...(adj ? { adjustedByTeacher: true, ...(adjScore !== null ? { adjustedScore: adjScore } : {}), adjustmentNote: adj.adjustmentNote || '' } : {}),
                 ...(preservedRemDate ? { remedialDate: preservedRemDate } : {}),
-                originalScore: (isRem || adj) ? origScore : (cur.originalScore ?? item.originalScore ?? null),
+                originalScore: (isRem || adj) ? (resolvedOrigScore !== null ? resolvedOrigScore : (cur.originalScore ?? item.originalScore ?? null)) : (cur.originalScore ?? item.originalScore ?? null),
                 remedialScore: (isRem || adj) ? (hasRecordedRemedialScore ? bestRemScore : (isRem ? bestRemScore : finalScore)) : null,
                 correct: higher.correct !== undefined ? higher.correct : (item.correct !== undefined ? item.correct : cur.correct),
                 topicBreakdown: higher.topicBreakdown || item.topicBreakdown || cur.topicBreakdown || null,
