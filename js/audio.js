@@ -109,24 +109,12 @@ function mergeRecordsList(existingList, incomingList) {
     const map = new Map();
     const makeKey = (r) => {
         const modId = normalizeModuleId(r.moduleId || r.module_id, r.id, r.date || r.quiz_date);
-        const normCls = (r.class || r.student_class || '').replace(/\s+/g, '').toUpperCase();
+        const normCls = (r.class || r.student_class || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
         const normName = (r.name || r.student_name || '').toLowerCase().trim();
         return `${normName}|${normCls}|${modId}`;
     };
 
-    (existingList || []).forEach(r => {
-        if (r && (r.name || r.student_name) && !isPoisonedRemedialRecord(r)) {
-            const modId = normalizeModuleId(r.moduleId || r.module_id, r.id, r.date || r.quiz_date);
-            const item = {
-                ...r,
-                moduleId: modId,
-                moduleTitle: r.moduleTitle || moduleTitleFor(modId)
-            };
-            map.set(makeKey(item), item);
-        }
-    });
-
-    (incomingList || []).forEach(r => {
+    const mergeIntoMap = (r) => {
         if (!r || (!r.name && !r.student_name) || isPoisonedRemedialRecord(r)) return;
         const modId = normalizeModuleId(r.moduleId || r.module_id, r.id, r.date || r.quiz_date);
         const item = {
@@ -185,7 +173,10 @@ function mergeRecordsList(existingList, incomingList) {
                 ...pickAttempts(cur, item)
             });
         }
-    });
+    };
+
+    (existingList || []).filter(r => !isPoisonedRemedialRecord(r)).forEach(mergeIntoMap);
+    (incomingList || []).filter(r => !isPoisonedRemedialRecord(r)).forEach(mergeIntoMap);
 
     return Array.from(map.values());
 }
@@ -742,8 +733,12 @@ async function saveRecord(record) {
     }
 
     // 🛡️ BUKTI OTENTIKASI & VERIFIKASI PENGERJAAN RESMI (SUBMISSION RECEIPT CODE)
+    // Gunakan proofId yang sudah dibuat oleh finishQuiz() agar ID Bukti di layar, PDF rapor, & cloud database identik 100%
     const safeClsCode = (record.class || 'XE').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
-    const proofCode = `SMAN4-${safeClsCode}-${record.score}-${Date.now().toString(36).toUpperCase()}`;
+    const existingProofId = (record.submissionProofId && String(record.submissionProofId).trim())
+        ? String(record.submissionProofId).trim()
+        : '';
+    const proofCode = existingProofId || `SMAN4-${safeClsCode}-${record.score}-${Date.now().toString(36).toUpperCase()}`;
     record.submissionProofId = proofCode;
     window.lastSubmittedProofId = proofCode;
     if (!record.submittedAt) record.submittedAt = Date.now();
@@ -885,37 +880,45 @@ async function saveRecord(record) {
             }
         }
 
-        // Direct REST POST Fallback (bekerja meski SDK lambat load / offline sesaat)
+        // Direct REST POST Fallback dengan retry jitter terikat (tahan lonjakan 429/503 saat banyak siswa submit bersamaan)
         if (!savedToSupabase && cfg && cfg.url && cfg.key) {
-            const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
-            const timeoutId = controller ? setTimeout(() => controller.abort(), 10000) : null;
-            try {
-                const restUrl = `${cfg.url.replace(/\/$/, '')}/rest/v1/${tableName}`;
-                const sbBodyStr = JSON.stringify(rowPayload);
-                const canSbKeepAlive = sbBodyStr.length < 55000;
-                const res = await fetch(restUrl, {
-                    method: 'POST',
-                    headers: {
-                        'apikey': cfg.key,
-                        'Authorization': 'Bearer ' + cfg.key,
-                        'Content-Type': 'application/json',
-                        'Prefer': 'return=minimal'
-                    },
-                    body: sbBodyStr,
-                    ...(canSbKeepAlive ? { keepalive: true } : {}),
-                    ...(controller ? { signal: controller.signal } : {})
-                });
-                if (timeoutId) clearTimeout(timeoutId);
-                if (res.ok) {
-                    savedToSupabase = true;
-                    console.log('✅ [Cloud Supabase REST] Nilai siswa berhasil disimpan! ID Bukti:', proofCode);
-                } else {
-                    const errBody = await res.text().catch(() => '');
-                    console.warn(`⚠️ [Cloud Supabase REST] Gagal HTTP ${res.status}:`, errBody || sdkError);
+            const restUrl = `${cfg.url.replace(/\/$/, '')}/rest/v1/${tableName}`;
+            const sbBodyStr = JSON.stringify(rowPayload);
+            const canSbKeepAlive = sbBodyStr.length < 55000;
+            for (let attempt = 0; attempt < 3 && !savedToSupabase; attempt++) {
+                if (attempt > 0) {
+                    await new Promise(r => setTimeout(r, 250 * attempt + Math.random() * 350));
                 }
-            } catch (restErr) {
-                if (timeoutId) clearTimeout(timeoutId);
-                console.warn('⚠️ [Cloud Supabase REST] Network warning:', restErr.message);
+                const controller = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                const timeoutId = controller ? setTimeout(() => controller.abort(), 10000) : null;
+                try {
+                    const res = await fetch(restUrl, {
+                        method: 'POST',
+                        headers: {
+                            'apikey': cfg.key,
+                            'Authorization': 'Bearer ' + cfg.key,
+                            'Content-Type': 'application/json',
+                            'Prefer': 'return=minimal'
+                        },
+                        body: sbBodyStr,
+                        ...(canSbKeepAlive ? { keepalive: true } : {}),
+                        ...(controller ? { signal: controller.signal } : {})
+                    });
+                    if (timeoutId) clearTimeout(timeoutId);
+                    if (res.ok) {
+                        savedToSupabase = true;
+                        console.log('✅ [Cloud Supabase REST] Nilai siswa berhasil disimpan! ID Bukti:', proofCode);
+                    } else {
+                        const errBody = await res.text().catch(() => '');
+                        console.warn(`⚠️ [Cloud Supabase REST] Gagal HTTP ${res.status}:`, errBody || sdkError);
+                        if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+                            break;
+                        }
+                    }
+                } catch (restErr) {
+                    if (timeoutId) clearTimeout(timeoutId);
+                    console.warn('⚠️ [Cloud Supabase REST] Network warning:', restErr.message);
+                }
             }
         }
     })();
@@ -1457,12 +1460,15 @@ function computeRecordsFingerprint(list) {
     if (!Array.isArray(list) || list.length === 0) return '0';
     let sum = 0;
     let remSum = 0;
+    let maxTs = 0;
     for (let i = 0; i < list.length; i++) {
         const r = list[i];
         sum += Number(r && r.score) || 0;
         if (r && r.isRemedial) remSum += (Number(r.remedialScore) || Number(r.score) || 0) + 1;
+        const ts = Number(r && (r.submittedAt || r.timestamp)) || 0;
+        if (ts > maxTs) maxTs = ts;
     }
-    return `${list.length}:${sum}:${remSum}`;
+    return `${list.length}:${sum}:${remSum}:${maxTs}`;
 }
 
 // 🚦 Hanya perangkat GURU yang boleh menarik seluruh basis data & membuka stream realtime.
@@ -1477,6 +1483,7 @@ function isTeacherSyncContext() {
 }
 window.isTeacherSyncContext = isTeacherSyncContext;
 
+let _cooldownTrailingTimer = null;
 async function syncWithBackend(showFeedback = false) {
     if (!showFeedback && !isTeacherSyncContext()) return false;
     // 🛡️ QUIZ FOCUS PROTECTION: Jika siswa sedang aktif di tengah ujian kuis,
@@ -1485,8 +1492,18 @@ async function syncWithBackend(showFeedback = false) {
         if (typeof isQuizActive === 'function' && isQuizActive()) return false;
         const quizEl = (typeof document !== 'undefined') ? document.getElementById('screen-quiz') : null;
         if (quizEl && quizEl.classList && quizEl.classList.contains('active')) return false;
-        // 🛡️ COOLDOWN GUARD: Hindari badai sinkronisasi berulang dalam rentang < 4 detik
-        if ((Date.now() - _lastSyncAt) < 4000) return true;
+        // 🛡️ COOLDOWN GUARD + TRAILING SYNC: Jangan jatuhkan burst realtime siswa ke cooldown secara permanen;
+        // jadwalkan 1 kali trailing sync tepat setelah jendela cooldown 4 detik selesai.
+        if ((Date.now() - _lastSyncAt) < 4000) {
+            if (!_cooldownTrailingTimer) {
+                const waitMs = Math.max(500, 4100 - (Date.now() - _lastSyncAt));
+                _cooldownTrailingTimer = setTimeout(() => {
+                    _cooldownTrailingTimer = null;
+                    syncWithBackend(false);
+                }, waitMs);
+            }
+            return true;
+        }
     }
 
     if (_syncInFlightPromise) {
@@ -1510,8 +1527,10 @@ async function syncWithBackend(showFeedback = false) {
             }).catch(() => { });
         }
 
-        const sinceId = (!showFeedback && Number(window._lastSupabaseMaxId) > 0 && Array.isArray(window.__quizRecordsMemCache) && window.__quizRecordsMemCache.length > 0)
-            ? Number(window._lastSupabaseMaxId)
+        // Mundur 25 ID sebagai overlap agar transaksi Postgres paralel yang commit out-of-order tidak terlewat!
+        const rawMaxId = Number(window._lastSupabaseMaxId) || 0;
+        const sinceId = (!showFeedback && rawMaxId > 0 && Array.isArray(window.__quizRecordsMemCache) && window.__quizRecordsMemCache.length > 0)
+            ? Math.max(0, rawMaxId - 25)
             : 0;
 
         // 1. Tarik data dari Cloud Supabase & Firebase Realtime Database secara paralel & independen

@@ -711,25 +711,31 @@ async function _flushPendingRecordsInner(queue, options) {
                 } catch (e) { }
             }
             if (!syncedSb) {
-                try {
-                    const sbBodyStr = JSON.stringify(uploadPayload);
-                    const canKeepAlive = sbBodyStr.length < 55000;
-                    const res = await fetch(supabaseRestUrl, {
-                        method: 'POST',
-                        headers: {
-                            'apikey': cfg.key,
-                            'Authorization': 'Bearer ' + cfg.key,
-                            'Content-Type': 'application/json',
-                            'Prefer': 'return=minimal'
-                        },
-                        body: sbBodyStr,
-                        ...(canKeepAlive ? { keepalive: true } : {})
-                    });
-                    if (res.ok) {
-                        syncedSb = true;
-                        updatedAny = true;
-                    }
-                } catch (e) { }
+                const sbBodyStr = JSON.stringify(uploadPayload);
+                const canKeepAlive = sbBodyStr.length < 55000;
+                const maxTries = fastKeepalive ? 1 : 2;
+                for (let a = 0; a < maxTries && !syncedSb; a++) {
+                    if (a > 0) await new Promise(res => setTimeout(res, 250 + Math.random() * 350));
+                    try {
+                        const res = await fetch(supabaseRestUrl, {
+                            method: 'POST',
+                            headers: {
+                                'apikey': cfg.key,
+                                'Authorization': 'Bearer ' + cfg.key,
+                                'Content-Type': 'application/json',
+                                'Prefer': 'return=minimal'
+                            },
+                            body: sbBodyStr,
+                            ...(canKeepAlive ? { keepalive: true } : {})
+                        });
+                        if (res.ok) {
+                            syncedSb = true;
+                            updatedAny = true;
+                        } else if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+                            break;
+                        }
+                    } catch (e) { }
+                }
             }
         })() : Promise.resolve();
 

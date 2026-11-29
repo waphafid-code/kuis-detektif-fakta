@@ -4330,7 +4330,7 @@ function startDeliveryRetry(record, pill, detailEl) {
         } finally { busy = false; }
     };
     if (pill) pill.onclick = attempt;
-    window.__deliveryRetryTimer = setInterval(attempt, 10000);
+    window.__deliveryRetryTimer = setInterval(attempt, 3500);
 }
 window.startDeliveryRetry = startDeliveryRetry;
 
