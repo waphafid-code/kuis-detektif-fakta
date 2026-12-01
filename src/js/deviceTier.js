@@ -116,8 +116,12 @@
         // 2. Hardware API inspection
         const memory = navigator.deviceMemory; // in GB (Chrome only)
         const cores = navigator.hardwareConcurrency || 2;
-        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+        const isTouchDevice = ('ontouchstart' in window) ||
+            (navigator.maxTouchPoints > 0) ||
+            (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
         const screenWidth = Math.min(window.screen.width, window.screen.height);
+        const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) ||
+            (isTouchDevice && screenWidth <= 1366);
 
         // Jika RAM <= 3GB atau core <= 4 di ponsel layar kecil -> otomatis Tier Low
         if (isMobile) {

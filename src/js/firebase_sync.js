@@ -171,7 +171,7 @@ async function saveRecordToFirebase(record, proofCode) {
                 isRemedial: !!record.isRemedial,
                 originalScore: record.isRemedial ? (record.originalScore ?? null) : null,
                 remedialScore: record.isRemedial ? (record.remedialScore ?? null) : null,
-                ...(record.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: record.adjustmentNote || '' } : {}),
+                ...(record.adjustedByTeacher ? { adjustedByTeacher: true, ...(record.adjustedScore != null ? { adjustedScore: Number(record.adjustedScore) } : {}), adjustmentNote: record.adjustmentNote || '' } : {}),
                 ...(record.remedialDate ? { remedialDate: record.remedialDate } : {}),
                 topicBreakdown: record.topicBreakdown || null,
                 detailedAnswers: (typeof compactDetailedAnswersForCloud === 'function')
@@ -272,9 +272,10 @@ function mapFirebaseRows(data) {
                         localDels.push(wq.deletedKey);
                         localStorage.setItem('quizmaster_deleted_records', JSON.stringify(localDels));
                     }
-                    if (typeof markDeletedAt === 'function') markDeletedAt(wq.deletedKey, wq.timestamp);
+                    const tombTs = Number(wq.timestamp || r.submitted_at) || undefined;
+                    if (typeof markDeletedAt === 'function') markDeletedAt(wq.deletedKey, tombTs || Date.now());
                     if (typeof purgeStudentFromLocalStorage === 'function') {
-                        purgeStudentFromLocalStorage(wq.deletedName, wq.deletedClass, wq.deletedModule);
+                        purgeStudentFromLocalStorage(wq.deletedName, wq.deletedClass, wq.deletedModule, tombTs);
                     }
                 }
             } catch (e) { }
@@ -337,7 +338,7 @@ function mapFirebaseRows(data) {
                 isRemedial: !!wqObj.isRemedial,
                 originalScore: wqObj.originalScore,
                 remedialScore: wqObj.remedialScore,
-                ...(wqObj.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: wqObj.adjustmentNote || '' } : {}),
+                ...(wqObj.adjustedByTeacher ? { adjustedByTeacher: true, ...(wqObj.adjustedScore != null ? { adjustedScore: Number(wqObj.adjustedScore) } : {}), adjustmentNote: wqObj.adjustmentNote || '' } : {}),
                 ...(wqObj.remedialDate ? { remedialDate: wqObj.remedialDate } : {})
             } : {})
         });
@@ -462,7 +463,7 @@ async function fetchFirebaseRecords() {
                         isRemedial: !!r.wrong_questions.isRemedial,
                         originalScore: r.wrong_questions.originalScore,
                         remedialScore: r.wrong_questions.remedialScore,
-                        ...(r.wrong_questions.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: r.wrong_questions.adjustmentNote || '' } : {}),
+                        ...(r.wrong_questions.adjustedByTeacher ? { adjustedByTeacher: true, ...(r.wrong_questions.adjustedScore != null ? { adjustedScore: Number(r.wrong_questions.adjustedScore) } : {}), adjustmentNote: r.wrong_questions.adjustmentNote || '' } : {}),
                         ...(r.wrong_questions.remedialDate ? { remedialDate: r.wrong_questions.remedialDate } : {})
                     } : {})
                 });
@@ -830,11 +831,13 @@ window.deleteAllFirebaseRecords = deleteAllFirebaseRecords;
  * Membersihkan catatan siswa dari localStorage (STORAGE_KEY & Emergency Backup)
  * agar siswa dapat langsung memulai ujian kembali tanpa terblokir.
  */
-function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId) {
+function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId, deletedTimestamp) {
     if (!studentName) return;
     const normName = String(studentName).trim().toLowerCase();
     const normCls = studentClass ? String(studentClass).replace(/\s+/g, '').toUpperCase() : '';
     const modId = targetModuleId || 'modul_detektif_fakta';
+    const hasExplicitTs = (typeof deletedTimestamp === 'number' && deletedTimestamp > 0);
+    const effectiveTs = hasExplicitTs ? deletedTimestamp : Date.now();
 
     const nameMatches = (typeof isNameEquivalent === 'function')
         ? (n) => isNameEquivalent(n, normName)
@@ -842,6 +845,11 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
     const classMatches = (typeof isClassEquivalent === 'function')
         ? (c) => isClassEquivalent(c, normCls)
         : (c) => String(c || '').replace(/\s+/g, '').toUpperCase() === normCls;
+    const isNewerThanTombstone = (rec) => {
+        if (!hasExplicitTs) return false;
+        const rTime = (typeof getRecordSubmitTime === 'function') ? getRecordSubmitTime(rec) : (Number(rec.submittedAt || rec.timestamp) || 0);
+        return rTime > deletedTimestamp;
+    };
 
     // 1. Hapus dari STORAGE_KEY + RAM Cache + IndexedDB
     try {
@@ -850,6 +858,7 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
             saved = saved.filter(r => {
                 if (!r) return false;
                 if (!nameMatches(r.name) || !classMatches(r.class)) return true;
+                if (isNewerThanTombstone(r)) return true;
                 const rMod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(r.moduleId, r.id, r.date) : (r.moduleId || 'modul_detektif_fakta');
                 if (modId === 'all' || rMod === modId) return false;
                 return true;
@@ -870,6 +879,7 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
             emergency = emergency.filter(r => {
                 if (!r) return false;
                 if (!nameMatches(r.name) || !classMatches(r.class)) return true;
+                if (isNewerThanTombstone(r)) return true;
                 const rMod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(r.moduleId, r.id, r.date) : (r.moduleId || 'modul_detektif_fakta');
                 if (modId === 'all' || rMod === modId) return false;
                 return true;
@@ -887,7 +897,7 @@ function purgeStudentFromLocalStorage(studentName, studentClass, targetModuleId)
         if (!delList.includes(key)) delList.push(key);
         if (modId === 'all' && !delList.includes(keyAll)) delList.push(keyAll);
         localStorage.setItem('quizmaster_deleted_records', JSON.stringify(delList));
-        if (typeof markDeletedAt === 'function') markDeletedAt(modId === 'all' ? [key, keyAll] : [key], Date.now());
+        if (typeof markDeletedAt === 'function') markDeletedAt(modId === 'all' ? [key, keyAll] : [key], effectiveTs);
     } catch (e) { }
 
     // 4. Hapus sesi kuis aktif jika ada
@@ -947,6 +957,7 @@ async function verifyAndPurgeIfDeletedByTeacher(studentName, studentClass, targe
         } catch (e) { }
 
         let hasExplicitTombstone = false;
+        let matchedTombTs = 0;
         const hits = await Promise.all(Array.from(candidateKeys).slice(0, 30).map(async k => {
             try {
                 const r = await fetch(`${dbUrl}/quiz_results/${encodeURIComponent(k)}.json`);
@@ -965,6 +976,7 @@ async function verifyAndPurgeIfDeletedByTeacher(studentName, studentClass, targe
                 }
                 if (wq.deletedAll) {
                     hasExplicitTombstone = true;
+                    matchedTombTs = tombTs;
                     break;
                 }
                 const delName = String(wq.deletedName || '').trim().toLowerCase();
@@ -979,6 +991,7 @@ async function verifyAndPurgeIfDeletedByTeacher(studentName, studentClass, targe
 
                 if (nameMatch && classMatch && modMatch) {
                     hasExplicitTombstone = true;
+                    matchedTombTs = tombTs;
                     break;
                 }
             }
@@ -988,7 +1001,7 @@ async function verifyAndPurgeIfDeletedByTeacher(studentName, studentClass, targe
         // HANYA jika guru telah menerbitkan tombstone penghapusan resmi untuk siswa ini atau reset total
         if (hasExplicitTombstone) {
             console.log(`✨ [Cloud Verification] Guru telah menghapus nilai siswa ${studentName} (${studentClass}): izin retake diberikan.`);
-            purgeStudentFromLocalStorage(studentName, studentClass, modId);
+            purgeStudentFromLocalStorage(studentName, studentClass, modId, matchedTombTs || undefined);
             return true;
         }
 

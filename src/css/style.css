@@ -1701,9 +1701,9 @@ body.dark-theme .form-control:focus {
     background: rgba(99, 102, 241, 0.05);
 }
 
-/* 🚀 HP KENTANG / LOW-SPEC SMARTPHONE OPTIMIZATIONS (Antutu ~100.000) */
-@media (max-width: 768px), (prefers-reduced-motion: reduce) {
-    /* 1. Nonaktifkan backdrop-filter blur di HP agar GPU tidak drop ke 15 FPS */
+/* 🚀 HP KENTANG / LOW-SPEC & TOUCH SMARTPHONE OPTIMIZATIONS (termasuk Mode Situs Desktop di HP) */
+@media (max-width: 768px), (hover: none) and (pointer: coarse), (prefers-reduced-motion: reduce) {
+    /* 1. Nonaktifkan backdrop-filter blur di HP/perangkat sentuh agar GPU tidak drop ke 15 FPS */
     *, *::before, *::after {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
@@ -1716,8 +1716,6 @@ body.dark-theme .form-control:focus {
         display: none !important; /* Hilangkan radial gradient ganda yang membebani GPU murah */
     }
     .glass-card {
-        padding: 22px 18px !important;
-        border-radius: 18px !important;
         background: var(--bg-card) !important;
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08) !important;
     }
@@ -1736,16 +1734,6 @@ body.dark-theme .form-control:focus {
     .modal-overlay {
         background: rgba(15, 23, 42, 0.85) !important;
     }
-    .summary-cards {
-        grid-template-columns: repeat(2, 1fr) !important;
-        gap: 10px !important;
-    }
-    .summary-card {
-        padding: 14px !important;
-    }
-    .sc-value {
-        font-size: 1.5rem !important;
-    }
 
     /* 2. Responsivitas sentuhan instan 0ms (hilangkan delay double-tap 300ms di mobile) */
     button, .btn, input, select, textarea, a, .opt-label, .quiz-nav-btn, .screen-tab-btn, .setting-btn, .mobile-menu-btn, .sidebar-close-btn {
@@ -1757,6 +1745,29 @@ body.dark-theme .form-control:focus {
     .wb-icon, .pulse-glow, .pulse-dot, .floating {
         animation: none !important;
     }
+}
+
+@media (max-width: 768px) {
+    .glass-card {
+        padding: 22px 18px !important;
+        border-radius: 18px !important;
+    }
+    .summary-cards {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 10px !important;
+    }
+    .summary-card {
+        padding: 14px !important;
+    }
+    .sc-value {
+        font-size: 1.5rem !important;
+    }
+}
+
+/* Optimasi scroll tabel dasbor 200+ baris */
+.dash-table tbody tr {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 56px;
 }
 
 /* ⚡ TIER LOW / HP KENTANG SYSTEM CLASS (Aktif otomatis saat RAM <= 3GB / Core <= 4) */

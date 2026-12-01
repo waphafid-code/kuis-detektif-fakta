@@ -34,7 +34,16 @@
     }
     window.isTeacherMode = isTeacherMode;
 
-    // 🧠 2. ENGINE EKSTRAKSI DATA KONTEKS REAL-TIME (KHUSUS MODE GURU)
+    // 📚 KONFIGURASI 5 MODUL RESMI (4 PENILAIAN HARIAN + TRYOUT TERPADU)
+    const TEACHER_MODULES = [
+        { id: 'modul_detektif_fakta', key: 'Fakta', shortLabel: 'PH 1 (Detektif Fakta)', emoji: '🕵️' },
+        { id: 'modul_jaringan_keamanan', key: 'Jaringan', shortLabel: 'PH 2 (Keamanan Jaringan)', emoji: '🛡️' },
+        { id: 'modul_hki_profesi_budaya', key: 'Panduan', shortLabel: 'PH 3 (Teknologi, Profesi & HKI)', emoji: '⚖️' },
+        { id: 'modul_etika_privasi_keamanan', key: 'Privasi', shortLabel: 'PH 4 (Etika & Privasi Digital)', emoji: '🔒' },
+        { id: 'modul_tryout_terpadu', key: 'Tryout', shortLabel: 'Tryout Terpadu (60 Soal)', emoji: '🎯' }
+    ];
+
+    // 🧠 2. ENGINE EKSTRAKSI DATA KONTEKS REAL-TIME (KHUSUS MODE GURU — SEMUA 5 MODUL)
     function getLiveTeacherContext() {
         const allRecords = (typeof loadRecords === 'function') ? loadRecords() : [];
         const classes = ['X E 1', 'X E 2', 'X E 3', 'X E 4', 'X E 5', 'X E 6'];
@@ -42,18 +51,20 @@
 
         const modFaktaId = 'modul_detektif_fakta';
         const modJaringanId = 'modul_jaringan_keamanan';
+        const byScoreDesc = (a, b) => (Number(b.score) - Number(a.score)) || ((Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
 
-        // Filter records per modul dengan normalisasi otomatis
-        const recordsFakta = allRecords.filter(r => {
+        // Filter records per modul untuk semua 5 modul
+        const recordsByMod = {};
+        TEACHER_MODULES.forEach(m => { recordsByMod[m.id] = []; });
+        allRecords.forEach(r => {
+            if (!r) return;
             const mod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(r.moduleId, r.id, r.date) : (r.moduleId || modFaktaId);
-            return mod === modFaktaId;
+            if (recordsByMod[mod]) recordsByMod[mod].push(r);
         });
-        const recordsJaringan = allRecords.filter(r => {
-            const mod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(r.moduleId, r.id, r.date) : (r.moduleId || modFaktaId);
-            return mod === modJaringanId;
-        });
+        const recordsFakta = recordsByMod[modFaktaId];
+        const recordsJaringan = recordsByMod[modJaringanId];
 
-        // Kumpulkan data per siswa secara komparatif
+        // Kumpulkan data per siswa secara komparatif untuk 5 modul
         const studentProfiles = [];
         let totalEnrolled = 0;
 
@@ -63,65 +74,69 @@
 
             list.forEach(name => {
                 const cleanName = name.trim().toLowerCase();
-                const nameMatches = (typeof isNameEquivalent === 'function') 
+                const nameMatches = (typeof isNameEquivalent === 'function')
                     ? (recName) => isNameEquivalent(recName, name)
                     : (recName) => (recName || '').trim().toLowerCase() === cleanName;
                 const classMatches = (typeof isClassEquivalent === 'function')
                     ? (recClass) => isClassEquivalent(recClass, cls)
                     : (recClass) => (recClass || '').replace(/\s+/g, '').toUpperCase() === cls.replace(/\s+/g, '').toUpperCase();
 
-                // Cari percobaan terbaik untuk Kuis 1 (Fakta)
-                const attemptsFakta = recordsFakta.filter(r => 
-                    nameMatches(r.name) && classMatches(r.class)
-                ).sort((a, b) => b.score - a.score);
-                const recFakta = attemptsFakta[0] || null;
+                const profile = { name, class: cls, modules: {} };
+                const validScores = [];
+                let doneCount = 0;
 
-                // Cari percobaan terbaik untuk Kuis 2 (Jaringan)
-                const attemptsJaringan = recordsJaringan.filter(r => 
-                    nameMatches(r.name) && classMatches(r.class)
-                ).sort((a, b) => b.score - a.score);
-                const recJaringan = attemptsJaringan[0] || null;
-
-                const hasFakta = !!recFakta;
-                const hasJaringan = !!recJaringan;
-
-                let completionStatus = 'none'; // 'both', 'only_fakta', 'only_jaringan', 'none'
-                if (hasFakta && hasJaringan) completionStatus = 'both';
-                else if (hasFakta) completionStatus = 'only_fakta';
-                else if (hasJaringan) completionStatus = 'only_jaringan';
-
-                let avgScore = null;
-                if (hasFakta && hasJaringan) {
-                    avgScore = Math.round((recFakta.score + recJaringan.score) / 2);
-                } else if (hasFakta) {
-                    avgScore = recFakta.score;
-                } else if (hasJaringan) {
-                    avgScore = recJaringan.score;
-                }
-
-                studentProfiles.push({
-                    name: name,
-                    class: cls,
-                    hasFakta: hasFakta,
-                    recFakta: recFakta,
-                    scoreFakta: recFakta ? recFakta.score : null,
-                    hasJaringan: hasJaringan,
-                    recJaringan: recJaringan,
-                    scoreJaringan: recJaringan ? recJaringan.score : null,
-                    completionStatus: completionStatus,
-                    avgScore: avgScore
+                TEACHER_MODULES.forEach(m => {
+                    const attempts = recordsByMod[m.id].filter(r => nameMatches(r.name) && classMatches(r.class)).sort(byScoreDesc);
+                    const best = attempts[0] || null;
+                    const has = !!best;
+                    const score = best ? Number(best.score) : null;
+                    if (has) {
+                        doneCount++;
+                        if (Number.isFinite(score)) validScores.push(score);
+                    }
+                    profile[`has${m.key}`] = has;
+                    profile[`rec${m.key}`] = best;
+                    profile[`score${m.key}`] = score;
+                    profile.modules[m.id] = { has, rec: best, score };
                 });
+
+                let completionStatus = 'none';
+                if (profile.hasFakta && profile.hasJaringan) completionStatus = 'both';
+                else if (profile.hasFakta) completionStatus = 'only_fakta';
+                else if (profile.hasJaringan) completionStatus = 'only_jaringan';
+
+                profile.completionStatus = completionStatus;
+                profile.doneCount = doneCount;
+                profile.avgScore = validScores.length ? Math.round(validScores.reduce((a, b) => a + b, 0) / validScores.length) : null;
+
+                studentProfiles.push(profile);
             });
         });
 
-        // Hitung agregasi status pengerjaan
+        // Agregasi status pengerjaan (2 modul lama + 5 modul lengkap)
         const finishedBoth = studentProfiles.filter(s => s.completionStatus === 'both');
         const onlyFakta = studentProfiles.filter(s => s.completionStatus === 'only_fakta');
         const onlyJaringan = studentProfiles.filter(s => s.completionStatus === 'only_jaringan');
         const finishedOneOnly = studentProfiles.filter(s => s.completionStatus === 'only_fakta' || s.completionStatus === 'only_jaringan');
         const finishedNone = studentProfiles.filter(s => s.completionStatus === 'none');
 
-        // Agregasi per kelas
+        const finishedAll5 = studentProfiles.filter(s => s.doneCount === TEACHER_MODULES.length);
+        const finishedPartial5 = studentProfiles.filter(s => s.doneCount > 0 && s.doneCount < TEACHER_MODULES.length);
+        const finishedNone5 = studentProfiles.filter(s => s.doneCount === 0);
+
+        // Agregasi statistik per modul secara keseluruhan
+        const moduleStats = {};
+        TEACHER_MODULES.forEach(m => {
+            const doneList = studentProfiles.filter(s => s.modules[m.id].has);
+            const tuntasList = doneList.filter(s => s.modules[m.id].score >= 80);
+            const remedialList = doneList.filter(s => s.modules[m.id].score < 80);
+            const missingList = studentProfiles.filter(s => !s.modules[m.id].has);
+            const scores = doneList.map(s => s.modules[m.id].score);
+            const avg = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+            moduleStats[m.id] = { ...m, doneList, tuntasList, remedialList, missingList, avg };
+        });
+
+        // Agregasi per kelas untuk seluruh 5 modul
         const classStats = {};
         classes.forEach(cls => {
             const inClass = studentProfiles.filter(s => s.class === cls);
@@ -131,25 +146,29 @@
             const doneNoneInClass = inClass.filter(s => s.completionStatus === 'none');
             const missingOneInClass = inClass.filter(s => s.completionStatus === 'only_fakta' || s.completionStatus === 'only_jaringan');
 
-            // Hitung nilai tertinggi & terendah di kelas ini
-            const validFaktaScores = doneFaktaInClass.map(s => s.scoreFakta);
-            const validJaringanScores = doneJaringanInClass.map(s => s.scoreJaringan);
+            const doneAll5InClass = inClass.filter(s => s.doneCount === TEACHER_MODULES.length);
+            const donePartial5InClass = inClass.filter(s => s.doneCount > 0 && s.doneCount < TEACHER_MODULES.length);
+            const doneNone5InClass = inClass.filter(s => s.doneCount === 0);
+
+            const perMod = {};
+            TEACHER_MODULES.forEach(m => {
+                const doneM = inClass.filter(s => s.modules[m.id].has);
+                const scoresM = doneM.map(s => s.modules[m.id].score);
+                const hi = scoresM.length ? Math.max(...scoresM) : null;
+                const lo = scoresM.length ? Math.min(...scoresM) : null;
+                perMod[m.id] = {
+                    done: doneM,
+                    highest: hi,
+                    lowest: lo,
+                    topStudents: doneM.filter(s => s.modules[m.id].score === hi),
+                    bottomStudents: doneM.filter(s => s.modules[m.id].score === lo),
+                    remedial: doneM.filter(s => s.modules[m.id].score < 80)
+                };
+            });
+
             const validAvgs = inClass.filter(s => s.avgScore !== null).map(s => s.avgScore);
-
-            const highestFakta = validFaktaScores.length ? Math.max(...validFaktaScores) : null;
-            const lowestFakta = validFaktaScores.length ? Math.min(...validFaktaScores) : null;
-            const topStudentsFakta = doneFaktaInClass.filter(s => s.scoreFakta === highestFakta);
-            const bottomStudentsFakta = doneFaktaInClass.filter(s => s.scoreFakta === lowestFakta);
-
-            const highestJaringan = validJaringanScores.length ? Math.max(...validJaringanScores) : null;
-            const lowestJaringan = validJaringanScores.length ? Math.min(...validJaringanScores) : null;
-            const topStudentsJaringan = doneJaringanInClass.filter(s => s.scoreJaringan === highestJaringan);
-            const bottomStudentsJaringan = doneJaringanInClass.filter(s => s.scoreJaringan === lowestJaringan);
-
             const highestAvg = validAvgs.length ? Math.max(...validAvgs) : null;
             const lowestAvg = validAvgs.length ? Math.min(...validAvgs) : null;
-            const topStudentsOverall = inClass.filter(s => s.avgScore === highestAvg);
-            const bottomStudentsOverall = inClass.filter(s => s.avgScore === lowestAvg);
 
             classStats[cls] = {
                 className: cls,
@@ -159,51 +178,46 @@
                 doneJaringan: doneJaringanInClass,
                 doneNone: doneNoneInClass,
                 missingOne: missingOneInClass,
-                highestFakta, lowestFakta, topStudentsFakta, bottomStudentsFakta,
-                highestJaringan, lowestJaringan, topStudentsJaringan, bottomStudentsJaringan,
-                highestAvg, lowestAvg, topStudentsOverall, bottomStudentsOverall
+                doneAll5: doneAll5InClass,
+                donePartial5: donePartial5InClass,
+                doneNone5: doneNone5InClass,
+                perMod,
+                highestFakta: perMod[modFaktaId].highest,
+                lowestFakta: perMod[modFaktaId].lowest,
+                topStudentsFakta: perMod[modFaktaId].topStudents,
+                bottomStudentsFakta: perMod[modFaktaId].bottomStudents,
+                highestJaringan: perMod[modJaringanId].highest,
+                lowestJaringan: perMod[modJaringanId].lowest,
+                topStudentsJaringan: perMod[modJaringanId].topStudents,
+                bottomStudentsJaringan: perMod[modJaringanId].bottomStudents,
+                highestAvg, lowestAvg,
+                topStudentsOverall: inClass.filter(s => s.avgScore === highestAvg),
+                bottomStudentsOverall: inClass.filter(s => s.avgScore === lowestAvg)
             };
         });
 
         // Analisis Miskonsepsi & Butir Soal Tersulit
-        const qFaktaErrors = Array(20).fill(0);
-        let countFakta = 0;
-        recordsFakta.forEach(r => {
-            countFakta++;
-            if (Array.isArray(r.wrongQuestions)) {
-                r.wrongQuestions.forEach(qIdx => {
-                    if (qIdx >= 0 && qIdx < 20) qFaktaErrors[qIdx]++;
-                });
-            }
-        });
-
-        const qJaringanErrors = Array(20).fill(0);
-        let countJaringan = 0;
-        recordsJaringan.forEach(r => {
-            countJaringan++;
-            if (Array.isArray(r.wrongQuestions)) {
-                r.wrongQuestions.forEach(qIdx => {
-                    if (qIdx >= 0 && qIdx < 20) qJaringanErrors[qIdx]++;
-                });
-            }
-        });
-
-        const worstFaktaQuestions = qFaktaErrors.map((errCount, idx) => ({
-            qNumber: idx + 1,
-            qIndex: idx,
-            errorCount: errCount,
-            errorPct: countFakta > 0 ? Math.round((errCount / countFakta) * 100) : 0
-        })).sort((a, b) => b.errorCount - a.errorCount);
-
-        const worstJaringanQuestions = qJaringanErrors.map((errCount, idx) => ({
-            qNumber: idx + 1,
-            qIndex: idx,
-            errorCount: errCount,
-            errorPct: countJaringan > 0 ? Math.round((errCount / countJaringan) * 100) : 0
-        })).sort((a, b) => b.errorCount - a.errorCount);
+        const computeWorst = (recs, totalQ) => {
+            const errs = Array(totalQ).fill(0);
+            recs.forEach(r => {
+                if (Array.isArray(r.wrongQuestions)) {
+                    r.wrongQuestions.forEach(qIdx => {
+                        if (qIdx >= 0 && qIdx < totalQ) errs[qIdx]++;
+                    });
+                }
+            });
+            return errs.map((errCount, idx) => ({
+                qNumber: idx + 1,
+                qIndex: idx,
+                errorCount: errCount,
+                errorPct: recs.length > 0 ? Math.round((errCount / recs.length) * 100) : 0
+            })).sort((a, b) => b.errorCount - a.errorCount);
+        };
 
         return {
             totalEnrolled,
+            modules: TEACHER_MODULES,
+            moduleStats,
             studentProfiles,
             recordsFaktaCount: recordsFakta.length,
             recordsJaringanCount: recordsJaringan.length,
@@ -212,10 +226,13 @@
             onlyJaringan,
             finishedOneOnly,
             finishedNone,
+            finishedAll5,
+            finishedPartial5,
+            finishedNone5,
             classStats,
             classes,
-            worstFaktaQuestions,
-            worstJaringanQuestions
+            worstFaktaQuestions: computeWorst(recordsFakta, 20),
+            worstJaringanQuestions: computeWorst(recordsJaringan, 20)
         };
     }
 
@@ -916,353 +933,327 @@
         }
 
         // ============================================================
-        // B. INTENT: PETA PROSES BELAJAR MENGAJAR REAL-TIME & MASUKAN GURU
+        // 0. INTENT PRIORITAS: PENCARIAN PROFIL & REKAP LENGKAP SISWA TERTENTU (5 MODUL)
+        // ============================================================
+        const findMatchedStudents = () => {
+            const fullMatches = ctx.studentProfiles.filter(s =>
+                p.includes(s.name.toLowerCase()) || (p.length >= 4 && s.name.toLowerCase().includes(p))
+            );
+            if (fullMatches.length > 0) return fullMatches;
+
+            const stopWords = new Set(['nilai', 'rekap', 'rapor', 'raport', 'modul', 'kuis', 'ujian', 'tryout', 'to', 'ph', 'ph1', 'ph2', 'ph3', 'ph4', 'jaringan', 'fakta', 'detektif', 'hki', 'profesi', 'budaya', 'panduan', 'etika', 'privasi', 'keamanan', 'kelas', 'siswa', 'anak', 'siapa', 'sudah', 'belum', 'bagaimana', 'gimana', 'cek', 'lihat', 'cari', 'tampilkan', 'status', 'remedial', 'tuntas', 'lulus', 'yang', 'dari', 'dan', 'atau', 'untuk', 'pada', 'apa', 'apakah', 'saja']);
+            const queryTokens = p.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(t => t.length >= 4 && !stopWords.has(t));
+            if (queryTokens.length === 0) return [];
+
+            return ctx.studentProfiles.filter(s => {
+                const nameWords = s.name.toLowerCase().split(/\s+/);
+                return queryTokens.every(qt => nameWords.some(nw => nw.includes(qt)));
+            });
+        };
+
+        const matchedStudents = findMatchedStudents();
+        if (matchedStudents.length > 0 && matchedStudents.length <= 8 && !targetClass) {
+            let reply = `### 👤 Profil Capaian Lengkap Siswa (5 Modul Evaluasi)\n\n`;
+            matchedStudents.slice(0, 5).forEach(s => {
+                reply += `**${s.name}** (${s.class}) — Progres: **${s.doneCount}/${ctx.modules.length} Modul**${s.avgScore !== null ? ` • Rata-rata: **${s.avgScore}**` : ''}\n`;
+                ctx.modules.forEach(m => {
+                    const modData = s.modules[m.id];
+                    if (modData && modData.has && modData.rec) {
+                        const r = modData.rec;
+                        const statusTxt = modData.score >= 80 ? '✅ Tuntas' : '⚠️ Perlu Remedial';
+                        const extraFlags = [
+                            r.isRemedial ? '🔁 Remedial' : '',
+                            r.adjustedByTeacher ? '📝 Ditetapkan Guru' : ''
+                        ].filter(Boolean).join(', ');
+                        const stamp = [r.date, r.time].filter(x => x && x !== '-').join(' • ');
+                        reply += `- ${m.emoji} **${m.shortLabel}:** Skor \`${modData.score}\` (${statusTxt})${extraFlags ? ` *(${extraFlags})*` : ''}${stamp ? ` — *${stamp}*` : ''}\n`;
+                    } else {
+                        reply += `- ${m.emoji} **${m.shortLabel}:** ⏳ *Belum Mengerjakan*\n`;
+                    }
+                });
+                reply += `\n`;
+            });
+            return reply;
+        }
+
+        // Helper: deteksi modul spesifik dari query guru
+        const detectTargetModule = () => {
+            if (/\b(tryout|try\s*out|\bto\b|60\s*soal|terpadu)\b/i.test(p)) return ctx.modules[4];
+            if (/\b(etika|privasi|keamanan\s*digital|ph\s*4|modul\s*4|kuis\s*4|modul\s*keempat)\b/i.test(p)) return ctx.modules[3];
+            if (/\b(hki|profesi|budaya|panduan|teknologi\s*digital|ph\s*3|modul\s*3|kuis\s*3|modul\s*ketiga)\b/i.test(p)) return ctx.modules[2];
+            if (/\b(jaringan|jki|ph\s*2|kuis\s*2|modul\s*2|cyber|kuis\s*kedua|modul\s*kedua)\b/i.test(p)) return ctx.modules[1];
+            if (/\b(fakta|detektif|literasi|hoaks|ph\s*1|kuis\s*1|modul\s*1|kuis\s*pertama|modul\s*pertama)\b/i.test(p)) return ctx.modules[0];
+            return null;
+        };
+        const targetMod = detectTargetModule();
+
+        // ============================================================
+        // B. INTENT: PETA PROSES BELAJAR MENGAJAR REAL-TIME & MASUKAN GURU (5 MODUL)
         // ============================================================
         const isLiveMapQuery = /\b(peta\s*belajar|peta\s*proses|proses\s*belajar|sedang\s*terjadi|apa\s*yang\s*terjadi|realtime|real-time|kondisi\s*kelas|situasi\s*kelas|masukan|rekomendasi|evaluasi\s*kelas)\b/i.test(p);
         if (isLiveMapQuery) {
-            const pctBoth = Math.round((ctx.finishedBoth.length / ctx.totalEnrolled) * 100);
-            const pctNone = Math.round((ctx.finishedNone.length / ctx.totalEnrolled) * 100);
-            const pctPartial = Math.round((ctx.finishedOneOnly.length / ctx.totalEnrolled) * 100);
+            const pctAll = Math.round((ctx.finishedAll5.length / ctx.totalEnrolled) * 100);
+            const pctPartial = Math.round((ctx.finishedPartial5.length / ctx.totalEnrolled) * 100);
+            const pctNone = Math.round((ctx.finishedNone5.length / ctx.totalEnrolled) * 100);
 
-            const totalRemedial = ctx.studentProfiles.filter(s => s.hasJaringan && s.scoreJaringan < 80).length;
+            let reply = `### 🗺️ Peta Proses Belajar Mengajar Real-time & Masukan Analitis (5 Modul)\n\n`;
+            reply += `Berikut potret menyeluruh aktivitas belajar **${ctx.totalEnrolled} siswa SMAN 4 Padang (X E 1 – X E 6)** saat ini:\n\n`;
 
-            let reply = `### 🗺️ Peta Proses Belajar Mengajar Real-time & Masukan Analitis\n\n`;
-            reply += `Berikut potret menyeluruh aktivitas belajar **216 siswa SMAN 4 Padang** saat ini:\n\n`;
+            reply += `**1. 📊 Status Ketuntasan Kelengkapan 5 Modul (4 PH + Tryout):**\n`;
+            reply += `- **Lengkap 5/5 Modul:** \`${ctx.finishedAll5.length} Siswa\` (${pctAll}%)\n`;
+            reply += `- **Parsial (1–4 Modul):** \`${ctx.finishedPartial5.length} Siswa\` (${pctPartial}%)\n`;
+            reply += `- **Belum Ujian Sama Sekali (0/5):** \`${ctx.finishedNone5.length} Siswa\` (${pctNone}%)\n\n`;
 
-            reply += `**1. 📊 Status Partisipasi Siswa:**\n`;
-            reply += `- **Tuntas KEDUA Modul:** \`${ctx.finishedBoth.length} Siswa\` (${pctBoth}%)\n`;
-            reply += `- **Baru Menyelesaikan 1 Modul (Parsial):** \`${ctx.finishedOneOnly.length} Siswa\` (${pctPartial}%)\n`;
-            reply += `- **Belum Mengikuti Ujian Sama Sekali:** \`${ctx.finishedNone.length} Siswa\` (${pctNone}%)\n\n`;
+            reply += `**2. 🩺 Rekap Capaian per Modul (KKM 80):**\n`;
+            reply += `| Modul | Sudah Ujian | Tuntas (>=80) | Remedial (<80) | Belum Ujian | Rata-rata |\n`;
+            reply += `| :--- | :---: | :---: | :---: | :---: | :---: |\n`;
+            ctx.modules.forEach(m => {
+                const ms = ctx.moduleStats[m.id];
+                reply += `| ${m.emoji} **${m.shortLabel}** | ${ms.doneList.length} | ${ms.tuntasList.length} | ${ms.remedialList.length} | ${ms.missingList.length} | ${ms.avg !== null ? ms.avg : '-'} |\n`;
+            });
 
-            reply += `**2. 🩺 Capaian Standar KKM 80 (Modul Penilaian Harian):**\n`;
-            reply += `- **Tuntas KKM (>= 80):** \`${ctx.recordsJaringanCount - totalRemedial} Siswa\`\n`;
-            reply += `- **Perlu Remedial (< 80):** \`${totalRemedial} Siswa\`\n\n`;
-
-            reply += `**3. 🏫 Matriks Peta Partisipasi per Kelas:**\n`;
-            reply += `| Kelas | Terdaftar | Tuntas 2 Modul | Baru 1 Modul | Belum Ujian |\n`;
+            reply += `\n**3. 🏫 Matriks Partisipasi per Kelas:**\n`;
+            reply += `| Kelas | Terdaftar | Lengkap 5/5 | Parsial (1-4) | Belum (0/5) |\n`;
             reply += `| :--- | :---: | :---: | :---: | :---: |\n`;
             ctx.classes.forEach(cls => {
                 const c = ctx.classStats[cls];
-                reply += `| **${cls}** | ${c.totalStudents} | ${c.doneBoth.length} | ${c.missingOne.length} | ${c.doneNone.length} |\n`;
+                reply += `| **${cls}** | ${c.totalStudents} | ${c.doneAll5.length} | ${c.donePartial5.length} | ${c.doneNone5.length} |\n`;
             });
 
-            reply += `\n**4. 💡 3 Masukan & Rekomendasi Tindakan Guru:**\n`;
-            reply += `1. **Pengingat Grup Kelas:** Sebanyak \`${ctx.finishedNone.length} siswa\` belum mengikuti ujian sama sekali. Ibu Guru dapat menekan tombol *"Salin Daftar Belum Ujian"* di dasbor untuk dikirim ke wali kelas.\n`;
-            reply += `2. **Fokus Remedial:** Terdapat \`${totalRemedial} siswa\` remedial di Modul Keamanan Jaringan. Buka akses remedial dengan menekan tombol *"Buka Remedial"* di dasbor.\n`;
-            reply += `3. **Penguatan Konsep Terlemah:** Miskonsepsi terbesar terpusat pada konsep keamanan Wi-Fi publik dan cara kerja Switch. Berikan penekanan singkat sebelum masuk ke bab materi selanjutnya.`;
+            const totalRemedialAny = ctx.studentProfiles.filter(s => ctx.modules.some(m => s.modules[m.id].has && s.modules[m.id].score < 80)).length;
+            reply += `\n**4. 💡 Masukan & Rekomendasi Tindakan Guru:**\n`;
+            reply += `1. **Pengingat Grup Kelas:** Sebanyak \`${ctx.finishedNone5.length} siswa\` belum mengerjakan satu pun modul, dan \`${ctx.moduleStats['modul_tryout_terpadu'].missingList.length} siswa\` belum mengerjakan Tryout Terpadu. Gunakan fitur **Pengingat WhatsApp** di dasbor.\n`;
+            reply += `2. **Fokus Remedial:** Terdapat \`${totalRemedialAny} siswa\` yang masih memiliki minimal 1 modul bernilai \`< 80\`.`;
 
             return reply;
         }
 
         // ============================================================
-        // C. INTENT: SISWA BELUM MENGERJAKAN KEDUA MODUL SAMA SEKALI
+        // C. INTENT: SISWA BELUM MENGERJAKAN SAMA SEKALI (0 MODUL)
         // ============================================================
-        const isBelumKeduaModulQuery = /\b(belum.*(kedua|2\s*modul|dua\s*modul|semua\s*modul|kedua\s*kuis|2\s*kuis|sama\s*sekali)|belum\s*ujian\s*sama\s*sekali|0\s*kuis|kosong)\b/i.test(p);
-        if (isBelumKeduaModulQuery) {
-            let list = ctx.finishedNone;
+        const isBelumSemuaQuery = /\b(belum.*(kedua|2\s*modul|dua\s*modul|semua\s*modul|5\s*modul|lima\s*modul|kedua\s*kuis|2\s*kuis|sama\s*sekali)|belum\s*ujian\s*sama\s*sekali|0\s*kuis|0\s*modul|kosong)\b/i.test(p);
+        if (isBelumSemuaQuery) {
+            let list = ctx.finishedNone5;
             if (targetClass) list = list.filter(s => s.class === targetClass);
 
-            let reply = `### ❌ Siswa yang BELUM Mengerjakan Kedua Modul Sama Sekali ${targetClass ? `(${targetClass})` : ''}\n\n`;
-            reply += `Ditemukan sebanyak **${list.length} siswa** ${targetClass ? `di kelas **${targetClass}**` : 'di seluruh kelas'} yang sama sekali belum memiliki riwayat pengerjaan di Modul 1 maupun Modul 2:\n\n`;
+            let reply = `### ❌ Siswa yang BELUM Mengerjakan Kedua Modul Sama Sekali / 0 Modul ${targetClass ? `(${targetClass})` : ''}\n\n`;
+            reply += `Ditemukan **${list.length} siswa** ${targetClass ? `di kelas **${targetClass}**` : 'di seluruh kelas'} yang belum memiliki nilai di semua 5 modul (4 PH + Tryout):\n\n`;
 
             if (list.length === 0) {
-                reply += `🎉 **Luar biasa! Seluruh siswa ${targetClass ? `kelas ${targetClass}` : ''} telah mengikuti setidaknya satu modul kuis.**\n`;
+                reply += `🎉 **Luar biasa! Seluruh siswa ${targetClass ? `kelas ${targetClass}` : ''} telah mengerjakan minimal 1 modul.**\n`;
             } else {
-                reply += list.map((s, i) => `${i + 1}. **${s.name}** (${s.class}) — *Belum ada respon*`).join('\n');
-                reply += `\n\n📲 **Tindakan Guru:** Tekan tombol **"Salin Daftar Belum Ujian"** di Dasbor Guru untuk membagikan daftar nama ini langsung ke grup WhatsApp kelas atau wali kelas.`;
+                reply += list.map((s, i) => `${i + 1}. **${s.name}** (${s.class}) — *Belum ada respon di 5 modul*`).join('\n');
+                reply += `\n\n📲 **Tindakan Guru:** Gunakan tombol **"Pengingat WhatsApp"** atau **"Salin Belum Ujian"** di Dasbor Guru untuk membagikan daftar ini ke wali kelas.`;
             }
             return reply;
         }
 
         // ============================================================
-        // D. INTENT: SISWA BELUM MENGERJAKAN SALAH SATU MODUL (BARU 1 MODUL)
+        // D. INTENT: SISWA BELUM LENGKAP / PARSIAL (1-4 MODUL)
         // ============================================================
         const isBelumSalahSatuQuery = /\b(salah\s*satu|baru\s*1|baru\s*satu|hanya\s*1|hanya\s*satu|parsial|belum\s*lengkap|1\s*modul\s*saja|satu\s*modul\s*saja)\b/i.test(p);
         if (isBelumSalahSatuQuery) {
-            let list = ctx.finishedOneOnly;
+            let list = ctx.finishedPartial5;
             if (targetClass) list = list.filter(s => s.class === targetClass);
 
-            let reply = `### ⚠️ Siswa yang Baru Mengerjakan Salah Satu Modul Saja ${targetClass ? `(${targetClass})` : ''}\n\n`;
-            reply += `Terdapat **${list.length} siswa** ${targetClass ? `di kelas **${targetClass}**` : ''} yang status pengerjaannya baru parsial (menyelesaikan 1 modul, namun modul lainnya belum):\n\n`;
+            let reply = `### ⚠️ Siswa yang Baru Mengerjakan Salah Satu Modul Saja / Parsial (1–4 dari 5 Modul) ${targetClass ? `(${targetClass})` : ''}\n\n`;
+            reply += `Terdapat **${list.length} siswa** ${targetClass ? `di kelas **${targetClass}**` : ''} yang statusnya masih parsial:\n\n`;
 
             if (list.length === 0) {
-                reply += `✅ **Seluruh siswa yang aktif telah menuntaskan kedua modul kuis secara lengkap.**\n`;
-            } else {
-                reply += list.map((s, i) => {
-                    const statusNote = s.hasFakta 
-                        ? `Sudah Modul 1 (Detektif Fakta: \`${s.scoreFakta}\`), **Belum Modul 2 (Jaringan)**` 
-                        : `Sudah Modul 2 (Jaringan: \`${s.scoreJaringan}\`), **Belum Modul 1 (Fakta)**`;
-                    return `${i + 1}. **${s.name}** (${s.class})\n   ↳ *Status:* ${statusNote}`;
-                }).join('\n\n');
-                reply += `\n\n💡 **Rekomendasi:** Ingatkan siswa di atas agar segera melengkapi modul yang belum dikerjakan sebelum batas waktu penilaian ditutup.`;
-            }
-            return reply;
-        }
-
-        // ============================================================
-        // E. INTENT: SISWA YANG SUDAH MENYELESAIKAN KEDUA MODUL (TUNTAS 2 MODUL)
-        // ============================================================
-        const isSudahKeduaModulQuery = /\b(sudah|tuntas|selesai).*(kedua|2\s*modul|dua\s*modul|semua\s*modul|kedua\s*kuis|2\s*kuis)\b/i.test(p);
-        if (isSudahKeduaModulQuery) {
-            let list = ctx.finishedBoth;
-            if (targetClass) list = list.filter(s => s.class === targetClass);
-
-            let reply = `### 🟢 Siswa yang Sudah Menyelesaikan KEDUA Modul ${targetClass ? `(${targetClass})` : ''}\n\n`;
-            reply += `Ditemukan sebanyak **${list.length} siswa** yang telah lengkap menuntaskan Modul 1 (Detektif Fakta) dan Modul 2 (Keamanan Jaringan):\n\n`;
-
-            if (list.length === 0) {
-                reply += `*(Belum ada siswa yang menyelesaikan kedua modul kuis pada kriteria ini)*\n`;
+                reply += `✅ **Tidak ada siswa berstatus parsial pada kriteria ini.**\n`;
             } else {
                 const sample = list.slice(0, targetClass ? 36 : 25);
-                reply += sample.map((s, i) => `${i + 1}. **${s.name}** (${s.class}) — Modul 1: \`${s.scoreFakta}\` | Modul 2: \`${s.scoreJaringan}\` | Rata-rata: **${s.avgScore}**`).join('\n');
+                reply += sample.map((s, i) => {
+                    const missing = ctx.modules.filter(m => !s.modules[m.id].has).map(m => m.shortLabel.split(' (')[0]);
+                    return `${i + 1}. **${s.name}** (${s.class}) — *${s.doneCount}/5 selesai*, belum: **${missing.join(', ')}**`;
+                }).join('\n');
                 if (!targetClass && list.length > 25) {
-                    reply += `\n\n*...dan ${list.length - 25} siswa lainnya di kelas lain (dapat dilihat lengkap pada tabel Rekap Nilai dasbor).*`;
+                    reply += `\n\n*...dan ${list.length - 25} siswa lainnya. Sebutkan nama kelas (misal: "belum lengkap di X E 1") untuk melihat seluruh kelas.*`;
                 }
             }
             return reply;
         }
 
         // ============================================================
-        // F. INTENT: SISWA REMEDIAL & NILAI DI BAWAH KKM 80
+        // E. INTENT: SISWA YANG SUDAH MENYELESAIKAN SEMUA 5 MODUL
+        // ============================================================
+        const isSudahSemuaQuery = /\b(sudah|tuntas|selesai).*(kedua|2\s*modul|dua\s*modul|semua\s*modul|5\s*modul|lima\s*modul|lengkap|kedua\s*kuis|2\s*kuis)\b/i.test(p);
+        if (isSudahSemuaQuery) {
+            let list = ctx.finishedAll5;
+            if (targetClass) list = list.filter(s => s.class === targetClass);
+
+            let reply = `### 🟢 Siswa yang Sudah Menyelesaikan Lengkap 5 Modul ${targetClass ? `(${targetClass})` : ''}\n\n`;
+            reply += `Ditemukan **${list.length} siswa** yang sudah menuntaskan seluruh 4 PH + Tryout Terpadu:\n\n`;
+
+            if (list.length === 0) {
+                reply += `*(Belum ada siswa yang menyelesaikan ke-5 modul pada kriteria ini)*\n`;
+            } else {
+                const sample = list.slice(0, targetClass ? 36 : 25);
+                reply += sample.map((s, i) => `${i + 1}. **${s.name}** (${s.class}) — PH1:\`${s.scoreFakta}\` PH2:\`${s.scoreJaringan}\` PH3:\`${s.scorePanduan}\` PH4:\`${s.scorePrivasi}\` TO:\`${s.scoreTryout}\` | Rata2: **${s.avgScore}**`).join('\n');
+                if (!targetClass && list.length > 25) {
+                    reply += `\n\n*...dan ${list.length - 25} siswa lainnya (dapat dilihat lengkap pada tabel Rekap Nilai dasbor).*`;
+                }
+            }
+            return reply;
+        }
+
+        // ============================================================
+        // F. INTENT: SISWA REMEDIAL & NILAI DI BAWAH KKM 80 (SEMUA 5 MODUL)
         // ============================================================
         const isRemedialQuery = /\b(remedial|remedi|di\s*bawah\s*80|kurang\s*dari\s*80|tidak\s*tuntas|belum\s*tuntas|tidak\s*lulus|gagal|skor\s*rendah)\b/i.test(p);
         if (isRemedialQuery) {
-            let listFakta = ctx.studentProfiles.filter(s => s.hasFakta && s.scoreFakta < 80);
-            let listJaringan = ctx.studentProfiles.filter(s => s.hasJaringan && s.scoreJaringan < 80);
-            if (targetClass) {
-                listFakta = listFakta.filter(s => s.class === targetClass);
-                listJaringan = listJaringan.filter(s => s.class === targetClass);
-            }
-
+            const modsToInspect = targetMod ? [targetMod] : ctx.modules;
             let reply = `### 🩺 Siswa Perlu Remedial (Skor < KKM 80) ${targetClass ? `(${targetClass})` : ''}\n\n`;
-            reply += `Berdasarkan rekapitulasi capaian nilai siswa:\n\n`;
 
-            reply += `**1. 🛡️ Modul 2: Keamanan Jaringan & Sistem Informasi (Penilaian Harian Aktif):**\n`;
-            if (listJaringan.length === 0) {
-                reply += `✅ Seluruh siswa ${targetClass ? `di kelas ${targetClass}` : ''} yang sudah mengerjakan Modul 2 telah tuntas mencapai KKM 80.\n\n`;
-            } else {
-                reply += `Terdapat **${listJaringan.length} siswa** dengan nilai di bawah KKM:\n`;
-                reply += listJaringan.map((s, i) => `${i + 1}. **${s.name}** (${s.class}) — Skor: \`${s.scoreJaringan}\` (Butir salah: ${s.rawRecordJaringan && s.rawRecordJaringan.wrongQuestions ? s.rawRecordJaringan.wrongQuestions.length : '-'})`).join('\n') + `\n\n`;
-            }
+            modsToInspect.forEach((m, idx) => {
+                let list = ctx.studentProfiles.filter(s => s.modules[m.id].has && s.modules[m.id].score < 80);
+                if (targetClass) list = list.filter(s => s.class === targetClass);
+                reply += `**${idx + 1}. ${m.emoji} ${m.shortLabel}:**\n`;
+                if (list.length === 0) {
+                    reply += `✅ Seluruh siswa ${targetClass ? `di kelas ${targetClass}` : ''} yang sudah mengerjakan modul ini telah tuntas (>= 80).\n\n`;
+                } else {
+                    reply += `Terdapat **${list.length} siswa** di bawah KKM 80:\n`;
+                    reply += list.map((s, i) => `${i + 1}. **${s.name}** (${s.class}) — Skor: \`${s.modules[m.id].score}\``).join('\n') + `\n\n`;
+                }
+            });
 
-            reply += `**2. 🕵️ Modul 1: Detektif Fakta Digital (Literasi Digital):**\n`;
-            if (listFakta.length === 0) {
-                reply += `✅ Seluruh siswa ${targetClass ? `di kelas ${targetClass}` : ''} yang sudah mengerjakan Modul 1 telah tuntas mencapai KKM 80.\n\n`;
-            } else {
-                reply += `Terdapat **${listFakta.length} siswa** dengan nilai di bawah KKM:\n`;
-                reply += listFakta.map((s, i) => `${i + 1}. **${s.name}** (${s.class}) — Skor: \`${s.scoreFakta}\``).join('\n') + `\n\n`;
-            }
-
-            reply += `💡 **Rekomendasi Tindak Lanjut Guru:**\n`;
-            reply += `Ibu Guru dapat mengaktifkan **Mode Remedial** pada pengaturan kuis. Siswa yang membuka remedial hanya akan mengerjakan butir soal yang salah saja secara adaptif.`;
+            reply += `💡 **Rekomendasi:** Aktifkan **Mode Remedial** atau gunakan tombol **Pengingat WhatsApp** untuk mengarahkan siswa memperbaiki modul yang belum tuntas.`;
             return reply;
         }
 
         // ============================================================
-        // G. INTENT: SISWA BELUM MENGERJAKAN MODUL 2 (KEAMANAN JARINGAN)
+        // G/H. INTENT: SISWA BELUM MENGERJAKAN MODUL SPESIFIK (PH 1..4 ATAU TRYOUT)
         // ============================================================
-        const isBelumJaringanQuery = (/\b(belum|blm|tidak|tdk)\b/i.test(p)) && (/\b(jaringan|keamanan|jki|kuis\s*2|modul\s*2|cyber|kuis\s*kedua|modul\s*kedua)\b/i.test(p));
-        if (isBelumJaringanQuery) {
-            let list = ctx.studentProfiles.filter(s => !s.hasJaringan);
+        const isBelumSpecificMod = (/\b(belum|blm|tidak|tdk)\b/i.test(p)) && !!targetMod;
+        if (isBelumSpecificMod) {
+            let list = ctx.studentProfiles.filter(s => !s.modules[targetMod.id].has);
             if (targetClass) list = list.filter(s => s.class === targetClass);
 
-            let reply = `### 🛡️ Siswa yang BELUM Mengerjakan Modul 2: Keamanan Jaringan ${targetClass ? `(${targetClass})` : ''}\n\n`;
-            reply += `Terdapat **${list.length} siswa** ${targetClass ? `di kelas **${targetClass}**` : 'di seluruh kelas'} yang belum menyelesaikan Modul Keamanan Jaringan:\n\n`;
+            let reply = `### ${targetMod.emoji} Siswa yang BELUM Mengerjakan ${targetMod.shortLabel} ${targetClass ? `(${targetClass})` : ''}\n\n`;
+            reply += `Terdapat **${list.length} siswa** ${targetClass ? `di kelas **${targetClass}**` : 'di seluruh kelas'} yang belum memiliki nilai pada modul ini:\n\n`;
 
             if (list.length === 0) {
-                reply += `🎉 **Luar biasa! Seluruh siswa ${targetClass ? `kelas ${targetClass}` : ''} telah menyelesaikan Modul Keamanan Jaringan.**\n`;
+                reply += `🎉 **Luar biasa! Seluruh siswa ${targetClass ? `kelas ${targetClass}` : ''} telah menyelesaikan ${targetMod.shortLabel}.**\n`;
             } else {
-                reply += list.map((s, i) => {
-                    const noteFakta = s.hasFakta ? `*(Sudah Modul 1: ${s.scoreFakta})*` : `*(Modul 1 juga belum)*`;
-                    return `${i + 1}. **${s.name}** (${s.class}) ${noteFakta}`;
-                }).join('\n');
-                reply += `\n\n📲 **Tindakan:** Ibu Guru dapat membagikan daftar nama di atas ke grup kelas untuk mengingatkan siswa segera mengikuti evaluasi.`;
+                const sample = list.slice(0, targetClass ? 36 : 40);
+                reply += sample.map((s, i) => `${i + 1}. **${s.name}** (${s.class}) — *Progres saat ini: ${s.doneCount}/5 modul*`).join('\n');
+                if (!targetClass && list.length > 40) {
+                    reply += `\n\n*...dan ${list.length - 40} siswa lainnya. Sebutkan kelas (misal: "belum ${targetMod.key.toLowerCase()} di X E 1") untuk daftar lengkap per kelas.*`;
+                }
+                reply += `\n\n📲 **Tindakan:** Gunakan tombol **Pengingat WhatsApp** di Dasbor Guru untuk mengingatkan siswa-siswa tersebut.`;
             }
             return reply;
         }
 
         // ============================================================
-        // H. INTENT: SISWA BELUM MENGERJAKAN MODUL 1 (DETEKTIF FAKTA)
-        // ============================================================
-        const isBelumFaktaQuery = (/\b(belum|blm|tidak|tdk)\b/i.test(p)) && (/\b(fakta|detektif|literasi|hoaks|kuis\s*1|modul\s*1|kuis\s*pertama|modul\s*pertama)\b/i.test(p));
-        if (isBelumFaktaQuery) {
-            let list = ctx.studentProfiles.filter(s => !s.hasFakta);
-            if (targetClass) list = list.filter(s => s.class === targetClass);
-
-            let reply = `### 🕵️ Siswa yang BELUM Mengerjakan Modul 1: Detektif Fakta ${targetClass ? `(${targetClass})` : ''}\n\n`;
-            reply += `Terdapat **${list.length} siswa** ${targetClass ? `di kelas **${targetClass}**` : 'di seluruh kelas'} yang belum menyelesaikan Modul Detektif Fakta:\n\n`;
-
-            if (list.length === 0) {
-                reply += `🎉 **Luar biasa! Seluruh siswa ${targetClass ? `kelas ${targetClass}` : ''} telah menyelesaikan Modul Detektif Fakta.**\n`;
-            } else {
-                reply += list.map((s, i) => {
-                    const noteJaringan = s.hasJaringan ? `*(Sudah Modul 2: ${s.scoreJaringan})*` : `*(Modul 2 juga belum)*`;
-                    return `${i + 1}. **${s.name}** (${s.class}) ${noteJaringan}`;
-                }).join('\n');
-                reply += `\n\n📲 **Tindakan:** Ibu Guru dapat mengingatkan siswa untuk melengkapi modul literasi digital ini.`;
-            }
-            return reply;
-        }
-
-        // ============================================================
-        // I. INTENT: PERTANYAAN UMUM BELUM MENGERJAKAN (OVERVIEW BELUM UJIAN)
+        // I. INTENT: PERTANYAAN UMUM BELUM MENGERJAKAN (OVERVIEW 5 MODUL)
         // ============================================================
         const isGeneralBelumQuery = /\b(siapa.*belum|belum\s*mengerjakan|belum\s*ujian|belum\s*kuis|blm\s*ngerjain|daftar\s*belum|menegrjkana|menegrkana)\b/i.test(p);
         if (isGeneralBelumQuery) {
-            let unsubmittedJaringan = ctx.studentProfiles.filter(s => !s.hasJaringan);
-            let unsubmittedFakta = ctx.studentProfiles.filter(s => !s.hasFakta);
-            let unsubmittedNone = ctx.finishedNone;
-            if (targetClass) {
-                unsubmittedJaringan = unsubmittedJaringan.filter(s => s.class === targetClass);
-                unsubmittedFakta = unsubmittedFakta.filter(s => s.class === targetClass);
-                unsubmittedNone = unsubmittedNone.filter(s => s.class === targetClass);
-            }
-
-            let reply = `### ⏳ Rekapitulasi Siswa yang BELUM Mengerjakan Kuis ${targetClass ? `(${targetClass})` : ''}\n\n`;
-            reply += `Berikut status pengerjaan siswa yang masih belum menyelesaikan kuis:\n\n`;
-
-            reply += `**1. 🛡️ Belum Modul 2: Keamanan Jaringan (Modul Penilaian Harian Aktif):**\n`;
-            reply += `Terdapat **${unsubmittedJaringan.length} siswa** ${targetClass ? `di kelas ${targetClass}` : ''} yang belum mengerjakan.\n`;
-            if (unsubmittedJaringan.length > 0) {
-                const sample = unsubmittedJaringan.slice(0, targetClass ? 36 : 15);
-                reply += sample.map((s, i) => `${i + 1}. **${s.name}** (${s.class})`).join('\n');
-                if (!targetClass && unsubmittedJaringan.length > 15) {
-                    reply += `\n*...dan ${unsubmittedJaringan.length - 15} siswa lainnya di kelas lain.*`;
+            let reply = `### ⏳ Rekapitulasi Siswa yang BELUM Mengerjakan ${targetClass ? `(${targetClass})` : '(Semua 5 Modul)'}\n\n`;
+            ctx.modules.forEach((m, idx) => {
+                let unsub = ctx.studentProfiles.filter(s => !s.modules[m.id].has);
+                if (targetClass) unsub = unsub.filter(s => s.class === targetClass);
+                reply += `**${idx + 1}. ${m.emoji} Belum ${m.shortLabel}:** \`${unsub.length} siswa\`\n`;
+                if (targetClass && unsub.length > 0) {
+                    reply += unsub.map((s, i) => `   ${i + 1}. ${s.name}`).join('\n') + `\n`;
                 }
-            } else {
-                reply += `*(Seluruh siswa telah menyelesaikan Modul 2)*\n`;
-            }
+            });
 
-            reply += `\n\n**2. 🕵️ Belum Modul 1: Detektif Fakta (Literasi Digital):**\n`;
-            reply += `Terdapat **${unsubmittedFakta.length} siswa** yang belum menyelesaikan Modul 1.\n`;
-
-            reply += `\n**3. ❌ Belum Ujian Sama Sekali (Kedua Modul Kosong):**\n`;
-            reply += `Terdapat **${unsubmittedNone.length} siswa** yang sama sekali belum memiliki nilai kuis.\n\n`;
-            reply += `💡 *Tips: Ketik lebih spesifik misal **"siapa belum kuis jaringan di E1"** atau **"siapa yang belum mengerjakan kedua modul"**.*`;
-
+            let unsubNone = ctx.finishedNone5;
+            if (targetClass) unsubNone = unsubNone.filter(s => s.class === targetClass);
+            reply += `\n❌ **Belum Ujian Sama Sekali (0/5 Modul):** \`${unsubNone.length} siswa\`\n\n`;
+            reply += `💡 *Tips: Tanyakan lebih spesifik, misal **"siapa belum tryout di X E 1"** atau **"siapa belum etika privasi di E3"**.*`;
             return reply;
         }
 
         // ============================================================
-        // J. INTENT: NILAI TERTINGGI / TERENDAH
+        // J. INTENT: NILAI TERTINGGI / TERENDAH (SEMUA 5 MODUL)
         // ============================================================
         if (p.includes('tertinggi') || p.includes('terendah') || p.includes('ranking') || p.includes('juara') || p.includes('rekor') || p.includes('paling rendah') || p.includes('paling tinggi')) {
             const isLowest = p.includes('terendah') || p.includes('paling rendah') || p.includes('kecil') || p.includes('jelek') || p.includes('buruk');
             const isHighest = !isLowest;
+            const topOrBot = isHighest ? 'Tertinggi' : 'Terendah';
+            const emoji = isHighest ? '🏆' : '⚠️';
 
             if (targetClass) {
                 const c = ctx.classStats[targetClass];
                 if (!c) return `Mohon maaf Ibu Guru, data untuk kelas **${targetClass}** belum tersedia.`;
 
-                const topOrBot = isHighest ? 'Tertinggi' : 'Terendah';
-                const emoji = isHighest ? '🏆' : '⚠️';
-
-                let reply = `### ${emoji} Analisis Nilai ${topOrBot} — Kelas ${targetClass}\n\n`;
-                reply += `Berikut ringkasan capaian nilai siswa di kelas **${targetClass}**:\n\n`;
-
-                reply += `**1. Modul Keamanan Jaringan (JKI - Penilaian Harian):**\n`;
-                if (c.doneJaringan.length > 0) {
-                    const score = isHighest ? c.highestJaringan : c.lowestJaringan;
-                    const students = isHighest ? c.topStudentsJaringan : c.bottomStudentsJaringan;
-                    reply += `- **Nilai ${topOrBot}:** \`${score}\`\n`;
-                    reply += `- **Siswa (${students.length} orang):** ${students.map(s => `**${s.name}**`).join(', ')}\n\n`;
-                } else {
-                    reply += `*(Belum ada siswa kelas ${targetClass} yang mengerjakan Modul Jaringan)*\n\n`;
-                }
-
-                reply += `**2. Modul Detektif Fakta (Literasi Digital):**\n`;
-                if (c.doneFakta.length > 0) {
-                    const score = isHighest ? c.highestFakta : c.lowestFakta;
-                    const students = isHighest ? c.topStudentsFakta : c.bottomStudentsFakta;
-                    reply += `- **Nilai ${topOrBot}:** \`${score}\`\n`;
-                    reply += `- **Siswa (${students.length} orang):** ${students.map(s => `**${s.name}**`).join(', ')}\n\n`;
-                } else {
-                    reply += `*(Belum ada siswa kelas ${targetClass} yang mengerjakan Modul Detektif Fakta)*\n\n`;
-                }
-
-                if (isLowest) {
-                    reply += `💡 **Rekomendasi Tindak Lanjut Guru:**\n`;
-                    reply += `Siswa dengan nilai di bawah KKM 80 disarankan mengikuti sesi remedial terarah atau memanfaatkan materi interaktif di Ruang Belajar.\n`;
-                } else {
-                    reply += `⭐ **Apresiasi:**\n`;
-                    reply += `Siswa-siswi tersebut telah menunjukkan ketuntasan materi yang istimewa pada capaian pembelajaran Informatika Fase E.\n`;
-                }
-
+                let reply = `### ${emoji} Analisis Nilai ${topOrBot} — Kelas ${targetClass} (5 Modul)\n\n`;
+                ctx.modules.forEach((m, idx) => {
+                    const pm = c.perMod[m.id];
+                    reply += `**${idx + 1}. ${m.emoji} ${m.shortLabel}:**\n`;
+                    if (pm && pm.done.length > 0) {
+                        const score = isHighest ? pm.highest : pm.lowest;
+                        const students = isHighest ? pm.topStudents : pm.bottomStudents;
+                        reply += `- **Nilai ${topOrBot}:** \`${score}\` — ${students.map(s => `**${s.name}**`).join(', ')}\n\n`;
+                    } else {
+                        reply += `*(Belum ada siswa kelas ${targetClass} yang mengerjakan modul ini)*\n\n`;
+                    }
+                });
                 return reply;
             } else {
-                const topOrBot = isHighest ? 'Tertinggi' : 'Terendah';
-                let reply = `### 🌟 Nilai ${topOrBot} Keseluruhan (Kelas X E 1 - X E 6)\n\n`;
-                reply += `Berikut rincian per kelas untuk perbandingan objektif:\n\n`;
-
+                let reply = `### ${emoji} Nilai ${topOrBot} per Kelas & Modul (X E 1 – X E 6)\n\n`;
+                reply += `| Kelas | PH 1 | PH 2 | PH 3 | PH 4 | Tryout |\n`;
+                reply += `| :--- | :---: | :---: | :---: | :---: | :---: |\n`;
                 ctx.classes.forEach(cls => {
                     const c = ctx.classStats[cls];
-                    const valFakta = isHighest ? c.highestFakta : c.lowestFakta;
-                    const valJaringan = isHighest ? c.highestJaringan : c.lowestJaringan;
-                    reply += `- **${cls}:** Modul Jaringan: \`${valJaringan !== null ? valJaringan : '-'}\` | Modul Fakta: \`${valFakta !== null ? valFakta : '-'}\`\n`;
+                    const vals = ctx.modules.map(m => {
+                        const pm = c.perMod[m.id];
+                        const v = pm ? (isHighest ? pm.highest : pm.lowest) : null;
+                        return v !== null ? v : '-';
+                    });
+                    reply += `| **${cls}** | ${vals.join(' | ')} |\n`;
                 });
-
-                reply += `\n*Tips: Tanyakan secara spesifik, misal: "Siapa nilai tertinggi di kelas 10E6?" atau "Siapa nilai terendah di 10E3?"*`;
+                reply += `\n*Tips: Sebutkan kelas tertentu untuk melihat nama siswanya, misal: "Siapa nilai tertinggi di X E 4?"*`;
                 return reply;
             }
         }
 
         // ============================================================
-        // K. INTENT: DAFTAR RESMI ANGGOTA KELAS / ABSEN ROSTER
+        // K. INTENT: DAFTAR RESMI ANGGOTA KELAS / ABSEN ROSTER (5 MODUL)
         // ============================================================
-        if (targetClass && (p.includes('daftar') || p.includes('absen') || p.includes('roster') || p.includes('semua siswa') || p.includes('nama siswa') || p.includes('anggota'))) {
+        if (targetClass && (p.includes('daftar') || p.includes('absen') || p.includes('roster') || p.includes('semua siswa') || p.includes('nama siswa') || p.includes('anggota') || p.includes('rekap') || p.includes('nilai'))) {
             const list = ctx.studentProfiles.filter(s => s.class === targetClass);
-            let reply = `### 📋 Daftar Resmi 36 Siswa Kelas ${targetClass} — SMAN 4 Padang\n\n`;
+            let reply = `### 📋 Rekap Nilai 36 Siswa Kelas ${targetClass} — SMAN 4 Padang\n\n`;
             reply += list.map((s, i) => {
-                let status = '⏳ Belum Ujian';
-                if (s.hasFakta && s.hasJaringan) status = `✅ Tuntas 2 Modul (Rata-rata: ${s.avgScore})`;
-                else if (s.hasJaringan) status = `🛡️ Modul Jaringan (${s.scoreJaringan})`;
-                else if (s.hasFakta) status = `🕵️ Modul Fakta (${s.scoreFakta})`;
-                return `${i + 1}. **${s.name}** — ${status}`;
+                const ph1 = s.hasFakta ? s.scoreFakta : '-';
+                const ph2 = s.hasJaringan ? s.scoreJaringan : '-';
+                const ph3 = s.hasPanduan ? s.scorePanduan : '-';
+                const ph4 = s.hasPrivasi ? s.scorePrivasi : '-';
+                const to = s.hasTryout ? s.scoreTryout : '-';
+                const avg = s.avgScore !== null ? s.avgScore : '-';
+                return `${i + 1}. **${s.name}** — PH1:\`${ph1}\` PH2:\`${ph2}\` PH3:\`${ph3}\` PH4:\`${ph4}\` TO:\`${to}\` | Rata2: **${avg}** (${s.doneCount}/5)`;
             }).join('\n');
             return reply;
         }
 
         // ============================================================
-        // L. INTENT: RINGKASAN / OVERVIEW KELAS
+        // L. INTENT: RINGKASAN / OVERVIEW KELAS (SEMUA 5 MODUL)
         // ============================================================
         if (p.includes('ringkasan') || p.includes('rekap') || p.includes('laporan') || p.includes('overview') || p.includes('seluruh') || p.includes('performa') || p.includes('kelas')) {
-            let reply = `### 📊 Ringkasan Eksekutif Hasil Belajar Siswa (SMAN 4 Padang)\n\n`;
-            reply += `Berikut ikhtisar data hasil pengerjaan kuis Informatika:\n\n`;
-            reply += `- **Total Siswa Terdaftar:** \`${ctx.totalEnrolled} Siswa\` (Kelas X E 1 s.d X E 6)\n`;
-            reply += `- **Sudah Selesai KEDUA Modul:** \`${ctx.finishedBoth.length} Siswa\` (${Math.round((ctx.finishedBoth.length / ctx.totalEnrolled) * 100)}%)\n`;
-            reply += `- **Hanya Modul 2 (Keamanan Jaringan):** \`${ctx.onlyJaringan.length} Siswa\`\n`;
-            reply += `- **Hanya Modul 1 (Detektif Fakta):** \`${ctx.onlyFakta.length} Siswa\`\n`;
-            reply += `- **Belum Ujian Sama Sekali:** \`${ctx.finishedNone.length} Siswa\`\n\n`;
+            let reply = `### 📊 Ringkasan Eksekutif Hasil Belajar Siswa (5 Modul Evaluasi)\n\n`;
+            reply += `- **Total Siswa Terdaftar:** \`${ctx.totalEnrolled} Siswa\` (Kelas X E 1 – X E 6)\n`;
+            reply += `- **Lengkap 5/5 Modul (4 PH + Tryout):** \`${ctx.finishedAll5.length} Siswa\` (${Math.round((ctx.finishedAll5.length / ctx.totalEnrolled) * 100)}%)\n`;
+            reply += `- **Parsial (1–4 Modul):** \`${ctx.finishedPartial5.length} Siswa\`\n`;
+            reply += `- **Belum Ujian Sama Sekali (0/5):** \`${ctx.finishedNone5.length} Siswa\`\n\n`;
 
-            reply += `**Rincian Partisipasi Lengkap per Kelas:**\n`;
-            reply += `| Kelas | Terdaftar | Tuntas 2 Modul | Baru 1 Modul | Belum Ujian |\n`;
+            reply += `**Capaian per Modul:**\n`;
+            ctx.modules.forEach(m => {
+                const ms = ctx.moduleStats[m.id];
+                reply += `- ${m.emoji} **${m.shortLabel}:** Sudah \`${ms.doneList.length}\` (Tuntas: \`${ms.tuntasList.length}\`, Remedial: \`${ms.remedialList.length}\`, Belum: \`${ms.missingList.length}\`)\n`;
+            });
+
+            reply += `\n**Rincian Partisipasi per Kelas:**\n`;
+            reply += `| Kelas | Terdaftar | Lengkap 5/5 | Parsial | Belum |\n`;
             reply += `| :--- | :---: | :---: | :---: | :---: |\n`;
             ctx.classes.forEach(cls => {
                 const c = ctx.classStats[cls];
-                reply += `| **${cls}** | ${c.totalStudents} | ${c.doneBoth.length} | ${c.missingOne.length} | ${c.doneNone.length} |\n`;
+                reply += `| **${cls}** | ${c.totalStudents} | ${c.doneAll5.length} | ${c.donePartial5.length} | ${c.doneNone5.length} |\n`;
             });
 
-            reply += `\n*Silakan tanyakan nama kelas atau kueri analitik tertentu untuk eksplorasi lebih mendalam.*`;
-            return reply;
-        }
-
-        // ============================================================
-        // M. INTENT: CARI NAMA SISWA TERTENTU
-        // ============================================================
-        const matchedStudents = ctx.studentProfiles.filter(s => 
-            p.includes(s.name.toLowerCase()) || s.name.toLowerCase().includes(p)
-        );
-        if (matchedStudents.length > 0 && p.length >= 3) {
-            let reply = `### 👤 Profil Capaian Belajar Siswa\n\n`;
-            matchedStudents.slice(0, 3).forEach(s => {
-                reply += `**${s.name}** (${s.class})\n`;
-                reply += `- **Modul 2 (Keamanan Jaringan):** ${s.hasJaringan ? `Skor \`${s.scoreJaringan}\` ${s.scoreJaringan >= 80 ? '✅ Tuntas' : '⚠️ Remedial'}` : '⏳ Belum Mengerjakan'}\n`;
-                reply += `- **Modul 1 (Detektif Fakta):** ${s.hasFakta ? `Skor \`${s.scoreFakta}\` ${s.scoreFakta >= 80 ? '✅ Tuntas' : '⚠️ Remedial'}` : '⏳ Belum Mengerjakan'}\n`;
-                if (s.avgScore !== null) {
-                    reply += `- **Nilai Rata-rata:** \`${s.avgScore}\`\n`;
-                }
-                reply += `\n`;
-            });
+            reply += `\n*Silakan sebutkan nama siswa atau kelas tertentu untuk rincian lebih mendalam.*`;
             return reply;
         }
 
@@ -1276,15 +1267,14 @@
         // DEFAULT: PANDUAN KONSULTATIF CERDAS UNTUK GURU
         // ============================================================
         return `Halo Ibu Guru! Saya adalah **Asisten Analisis Pintar Gemini** untuk QuizMaster SMAN 4 Padang.\n\n` +
-               `Saya memahami peta pembelajaran seluruh data aplikasi ini secara *real-time*, meliputi **216 siswa** di kelas **X E 1 s.d X E 6** dan **2 Modul Evaluasi**.\n\n` +
+               `Saya memahami rekapitulasi nilai **${ctx.totalEnrolled} siswa** (Kelas **X E 1 – X E 6**) di **semua 5 Modul Evaluasi (4 PH + Tryout Terpadu)** secara *real-time*.\n\n` +
                `Ibu Guru dapat menanyakan hal-hal berikut:\n` +
-               `- 🩺 *"Di mana banyak miskonsepsi siswa?"* / *"Soal kuis mana yang paling sulit?"*\n` +
-               `- 🗺️ *"Tampilkan peta proses belajar mengajar dan masukan"* \n` +
-               `- ❌ *"Siapa yang belum mengerjakan kedua modul sama sekali?"*\n` +
-               `- ⚠️ *"Siapa yang belum mengerjakan salah satu modul?"*\n` +
-               `- ⏳ *"Siapa saja yang belum mengerjakan modul jaringan di E1?"*\n` +
+               `- 👤 *"Bagaimana nilai Fahmi Arrahman?"* / *"Cek nilai Keizya Angelica"*\n` +
+               `- 📋 *"Tampilkan rekap nilai kelas X E 1"*\n` +
+               `- 🗺️ *"Tampilkan peta proses belajar mengajar dan masukan"*\n` +
+               `- ⏳ *"Siapa saja yang belum mengerjakan tryout di X E 4?"*\n` +
                `- 🩺 *"Siapa saja siswa yang perlu remedial (nilai di bawah 80)?"*\n` +
-               `- 🏆 *"Siapa nilai tertinggi di kelas 10E6?"*\n` +
+               `- 🏆 *"Siapa nilai tertinggi di kelas X E 6?"*\n` +
                `- 📊 *"Tampilkan ringkasan seluruh kelas"*`;
     }
 
@@ -1462,8 +1452,8 @@
                 <div class="chatbot-msg bot">
                     <div class="msg-avatar">✨</div>
                     <div class="msg-content">
-                        <p>Selamat datang, Ibu Guru! Saya adalah <strong>Asisten Analisis Pintar Gemini</strong>. Saya memahami peta pembelajaran seluruh <strong>216 siswa (Kelas X E 1 s.d X E 6)</strong> secara <em>real-time</em>.</p>
-                        <p>Ibu Guru dapat menanyakan <strong>peta belajar & masukan pengajaran</strong>, <strong>miskonsepsi materi tersulit</strong>, <strong>siapa yang remedial (&lt; 80)</strong>, serta <strong>siapa yang belum mengerjakan kedua modul atau salah satu modul</strong>.</p>
+                        <p>Selamat datang, Ibu Guru! Saya adalah <strong>Asisten Analisis Pintar Gemini</strong>. Saya memahami rekap nilai seluruh <strong>216 siswa (Kelas X E 1 s.d X E 6)</strong> di <strong>semua 5 modul (4 PH + Tryout Terpadu)</strong> secara <em>real-time</em>.</p>
+                        <p>Ibu Guru dapat menanyakan <strong>nilai siswa tertentu</strong> (misal <em>"nilai Fahmi Arrahman"</em>), <strong>rekap per kelas</strong>, <strong>siapa yang remedial (&lt; 80)</strong>, serta <strong>siapa yang belum mengerjakan PH 1–4 atau Tryout</strong>.</p>
                     </div>
                 </div>
             `;
