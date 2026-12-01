@@ -4147,11 +4147,15 @@ function updateWaReminderPreview() {
     text += `*Petunjuk Pelaksanaan:*\n`;
     if (isTryoutOnly) {
         text += `1. Siswa yang belum mengikuti Tryout Terpadu dimohon segera menyelesaikannya melalui tautan di atas.\n`;
-        text += `2. Tryout hanya dapat dikerjakan 1 kali (tidak ada remedial). Kerjakan secara mandiri, teliti, dan penuh tanggung jawab.\n\n`;
+        text += `2. Tryout hanya dapat dikerjakan 1 kali (tidak ada remedial). Kerjakan secara mandiri, teliti, dan penuh tanggung jawab.\n`;
+        text += `3. Harap dikerjakan secepat mungkin, jangan ditunda.\n`;
+        text += `4. Bagi yang sudah mengerjakan tetapi namanya masih terdaftar di daftar ini, silakan menghubungi Bapak.\n\n`;
     } else {
         text += `1. Siswa yang belum mengikuti kuis dimohon segera menyelesaikan evaluasi melalui tautan di atas.\n`;
         text += `2. Siswa yang terdaftar pada remedial PH dipersilakan mengakses fitur remedial untuk perbaikan nilai.\n`;
-        text += `3. Kerjakan secara mandiri, teliti, dan penuh tanggung jawab.\n\n`;
+        text += `3. Kerjakan secara mandiri, teliti, dan penuh tanggung jawab.\n`;
+        text += `4. Harap dikerjakan secepat mungkin, jangan ditunda.\n`;
+        text += `5. Bagi yang sudah mengerjakan tetapi namanya masih terdaftar di daftar ini, silakan menghubungi Bapak.\n\n`;
     }
     text += `Terima kasih atas perhatian dan kerja samanya.`;
 
