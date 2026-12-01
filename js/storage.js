@@ -199,7 +199,7 @@ function buildCloudRowPayload(record, proofCode, options = {}) {
             isRemedial: !!r.isRemedial,
             originalScore: r.isRemedial ? (r.originalScore ?? null) : null,
             remedialScore: r.isRemedial ? (r.remedialScore ?? null) : null,
-            ...(r.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: r.adjustmentNote || '' } : {}),
+            ...(r.adjustedByTeacher ? { adjustedByTeacher: true, ...(r.adjustedScore != null ? { adjustedScore: Number(r.adjustedScore) } : {}), adjustmentNote: r.adjustmentNote || '' } : {}),
             ...(r.remedialDate ? { remedialDate: r.remedialDate } : {}),
             topicBreakdown: r.topicBreakdown || null,
             detailedAnswers: compactDetails,

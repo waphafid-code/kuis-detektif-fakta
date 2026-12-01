@@ -883,6 +883,208 @@ function openDeleteSingleModal(id, name, cls, timestamp, score) {
 }
 window.openDeleteSingleModal = openDeleteSingleModal;
 
+let targetEditScoreRecord = null;
+
+function onEditModuleRadioChange(modId) {
+    if (!targetEditScoreRecord) return;
+    const rec = targetEditScoreRecord.bestByModule[modId] || null;
+    const scoreInput = document.getElementById('edit-score-input');
+    const noteInput = document.getElementById('edit-score-note');
+    if (scoreInput) {
+        scoreInput.value = rec ? rec.score : '';
+        scoreInput.focus();
+    }
+    if (noteInput) {
+        noteInput.value = (rec && rec.adjustmentNote) ? rec.adjustmentNote : '';
+    }
+    // Highlight active border
+    const container = document.getElementById('edit-module-options-container');
+    if (container) {
+        container.querySelectorAll('label[data-edit-mod]').forEach(lbl => {
+            const isSel = lbl.getAttribute('data-edit-mod') === modId;
+            lbl.style.borderColor = isSel ? 'var(--primary)' : 'rgba(255,255,255,0.1)';
+            lbl.style.background = isSel ? 'rgba(99,102,241,0.12)' : 'rgba(255,255,255,0.03)';
+        });
+    }
+}
+window.onEditModuleRadioChange = onEditModuleRadioChange;
+
+function openEditStudentScoreModal(name, cls, preselectedModuleId = null) {
+    if (!isTeacherAuthValid()) {
+        sfxWrong();
+        showToast('⛔ Akses Ditolak: Anda belum memasukkan PIN Guru!', '🔒');
+        openPinModal();
+        return;
+    }
+
+    const allRecords = loadRecords();
+    const nameMatches = (typeof isNameEquivalent === 'function')
+        ? (recName) => isNameEquivalent(recName, name)
+        : (recName) => (recName || '').trim().toLowerCase() === (name || '').trim().toLowerCase();
+    const classMatches = (typeof isClassEquivalent === 'function')
+        ? (recClass) => isClassEquivalent(recClass, cls)
+        : (recClass) => (recClass || '').replace(/\s+/g, '').toUpperCase() === (cls || '').replace(/\s+/g, '').toUpperCase();
+
+    const studentRecs = allRecords.filter(r => nameMatches(r.name) && classMatches(r.class));
+    const bestByModule = {};
+    DELETE_MODULE_CHOICES.forEach(m => {
+        const list = studentRecs
+            .filter(r => normalizeModuleId(r.moduleId, r.id, r.date) === m.id)
+            .sort((x, y) => (Number(y.score) - Number(x.score)) || ((Number(y.timestamp) || 0) - (Number(x.timestamp) || 0)));
+        bestByModule[m.id] = list[0] || null;
+    });
+
+    const defaultChoice = (preselectedModuleId && DELETE_MODULE_CHOICES.some(m => m.id === preselectedModuleId))
+        ? preselectedModuleId
+        : DELETE_MODULE_CHOICES[0].id;
+
+    targetEditScoreRecord = { name, cls, bestByModule };
+
+    const elName = document.getElementById('edit-student-name');
+    const elInfo = document.getElementById('edit-student-info');
+    if (elName) elName.textContent = name;
+    if (elInfo) elInfo.textContent = `Kelas: ${cls || '-'}`;
+
+    const container = document.getElementById('edit-module-options-container');
+    if (container) {
+        container.innerHTML = DELETE_MODULE_CHOICES.map(m => {
+            const rec = bestByModule[m.id];
+            const checked = defaultChoice === m.id;
+            const status = rec
+                ? `Saat ini: <strong>${rec.score >= 80 ? 'LULUS KKM' : 'REMEDIAL'}</strong> · ${escapeHtml(rec.date || '-')}`
+                : '⏳ <em>Belum ada nilai (akan dibuatkan nilai baru)</em>';
+            const pill = rec
+                ? `<span class="quiz-score-subpill ${rec.score >= 80 ? 'pass' : 'remedy'}" style="font-size: 0.72rem; padding: 2px 6px;">Skor: ${rec.score}</span>`
+                : '';
+            return `
+            <label data-edit-mod="${m.id}" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; background: ${checked ? 'rgba(99,102,241,0.12)' : 'rgba(255,255,255,0.03)'}; border: 1px solid ${checked ? 'var(--primary)' : 'rgba(255,255,255,0.1)'}; border-radius: 10px; cursor: pointer;">
+                <input type="radio" name="edit-module-choice" value="${m.id}" ${checked ? 'checked' : ''} onchange="onEditModuleRadioChange('${m.id}')">
+                <div style="flex: 1;">
+                    <div style="font-weight: 800; font-size: 0.88rem; color: var(--text); display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                        <span>${m.label}</span>${pill}
+                    </div>
+                    <div style="font-size: 0.75rem; color: var(--text-secondary); margin-top: 2px;">${status}</div>
+                </div>
+            </label>`;
+        }).join('');
+    }
+
+    const modal = document.getElementById('edit-score-modal');
+    if (modal) modal.classList.add('active');
+    onEditModuleRadioChange(defaultChoice);
+}
+window.openEditStudentScoreModal = openEditStudentScoreModal;
+
+function closeEditScoreModal() {
+    const modal = document.getElementById('edit-score-modal');
+    if (modal) modal.classList.remove('active');
+    targetEditScoreRecord = null;
+}
+window.closeEditScoreModal = closeEditScoreModal;
+
+async function confirmEditStudentScore() {
+    if (!isTeacherAuthValid() || !targetEditScoreRecord) return;
+    const selectedRadio = document.querySelector('input[name="edit-module-choice"]:checked');
+    const scoreInput = document.getElementById('edit-score-input');
+    const noteInput = document.getElementById('edit-score-note');
+
+    if (!selectedRadio) {
+        showToast('Pilih modul yang ingin diubah nilainya terlebih dahulu!', '⚠️');
+        return;
+    }
+
+    const rawVal = scoreInput ? scoreInput.value.trim() : '';
+    const newScore = Number(rawVal);
+    if (rawVal === '' || isNaN(newScore) || newScore < 0 || newScore > 100) {
+        showToast('Masukkan nilai valid antara 0 hingga 100!', '⚠️');
+        if (scoreInput) scoreInput.focus();
+        return;
+    }
+
+    const finalScore = Math.round(newScore);
+    const modId = selectedRadio.value;
+    const modMeta = DELETE_MODULE_CHOICES.find(m => m.id === modId) || { label: modId };
+    const { name, cls } = targetEditScoreRecord;
+    const noteText = (noteInput && noteInput.value.trim()) ? noteInput.value.trim() : 'Diedit oleh guru melalui Dasbor';
+
+    // 1. Bersihkan tombstone lokal jika ada agar nilai editan tidak tersembunyi
+    try {
+        const normName = String(name || '').trim().toLowerCase();
+        const normCls = String(cls || '').replace(/\s+/g, '').toUpperCase();
+        const delKey = `${normName}|${normCls}|${modId}`;
+        const delKeyAll = `${normName}|${normCls}|all`;
+        const delList = JSON.parse(localStorage.getItem('quizmaster_deleted_records') || '[]');
+        if (Array.isArray(delList)) {
+            const filteredDel = delList.filter(k => k !== delKey && k !== delKeyAll);
+            localStorage.setItem('quizmaster_deleted_records', JSON.stringify(filteredDel));
+        }
+    } catch (e) { }
+
+    // 2. Ganti record adjustedByTeacher sebelumnya untuk siswa & modul ini di localStorage agar tidak bentrok
+    try {
+        const nameMatches = (typeof isNameEquivalent === 'function')
+            ? (n) => isNameEquivalent(n, name)
+            : (n) => String(n || '').trim().toLowerCase() === String(name || '').trim().toLowerCase();
+        const classMatches = (typeof isClassEquivalent === 'function')
+            ? (c) => isClassEquivalent(c, cls)
+            : (c) => String(c || '').replace(/\s+/g, '').toUpperCase() === String(cls || '').replace(/\s+/g, '').toUpperCase();
+        let saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        if (Array.isArray(saved)) {
+            saved = saved.filter(r => {
+                if (!r) return true;
+                if (!nameMatches(r.name) || !classMatches(r.class)) return true;
+                const rMod = normalizeModuleId(r.moduleId, r.id, r.date);
+                return !(rMod === modId && r.adjustedByTeacher);
+            });
+            if (typeof window !== 'undefined') window.__quizRecordsMemCache = saved;
+            safeLocalStorageSet(STORAGE_KEY, JSON.stringify(saved));
+        }
+    } catch (e) { }
+
+    // 3. Buat record resmi hasil edit guru & simpan ke Lokal + Firebase + Supabase
+    const now = new Date();
+    const dateStr = `${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
+    const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} WIB`;
+    const totalQ = modId === 'modul_tryout_terpadu' ? 60 : 20;
+    const nowMs = Date.now();
+
+    const editedRecord = {
+        id: `teacher-edit-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+        moduleId: modId,
+        moduleTitle: typeof moduleTitleFor === 'function' ? moduleTitleFor(modId) : modMeta.label,
+        name: name,
+        class: cls,
+        score: finalScore,
+        pointsEarned: finalScore,
+        totalPoints: 100,
+        correct: Math.round((finalScore / 100) * totalQ),
+        total: totalQ,
+        wrongQuestions: [],
+        time: timeStr,
+        duration: 'Diedit Guru',
+        date: dateStr,
+        timestamp: nowMs,
+        submittedAt: nowMs,
+        tabSwitchCount: 0,
+        isCheated: false,
+        statusNote: `Diedit guru (${finalScore}): ${noteText}`,
+        adjustedByTeacher: true,
+        adjustedScore: finalScore,
+        adjustmentNote: noteText
+    };
+
+    closeEditScoreModal();
+    if (typeof saveRecord === 'function') {
+        await saveRecord(editedRecord);
+    }
+    if (typeof renderDashboard === 'function') {
+        renderDashboard();
+    }
+    sfxCorrect();
+    showToast(`✅ Nilai ${name} (${modMeta.label}) diubah menjadi ${finalScore} & disinkronkan ke Cloud!`, '✏️');
+}
+window.confirmEditStudentScore = confirmEditStudentScore;
+
 function openDeleteSingleByIndex(recordIdx) {
     const r = window.currentRenderedRecords ? window.currentRenderedRecords[recordIdx] : null;
     if (!r) return;
@@ -5054,6 +5256,9 @@ function renderDashboard() {
                                     🔍 Periksa
                                 </button>
                                 ${r.isCheated ? `<button class="btn-detail-row" style="color: #34d399; border-color: rgba(16,185,129,0.4);" title="Setujui siswa melanjutkan kuis kembali" onclick="approveStudentContinueQuiz('', decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_tryout_terpadu')">✅ Setujui</button>` : ''}
+                                <button class="btn-detail-row" title="Edit nilai Tryout siswa ini" onclick="openEditStudentScoreModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_tryout_terpadu')">
+                                    ✏️
+                                </button>
                                 <button class="btn-delete-row" title="Hapus nilai Tryout siswa ini" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_tryout_terpadu', ${r.score})">
                                     🗑️
                                 </button>
@@ -5181,9 +5386,11 @@ function renderDashboard() {
 
                     // Aksi Bar
                     let actionHtml = '';
+                    const editBtnHtml = `<button type="button" class="btn-detail-row" onclick="openEditStudentScoreModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'))" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Pilih modul & edit nilai siswa ini">✏️ Edit Nilai</button>`;
                     if (item.hasFakta || item.hasJaringan || item.hasPanduan || item.hasPrivasi || item.hasTryout) {
                         actionHtml = `
                             <div style="display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap;">
+                                ${editBtnHtml}
                                 <button type="button" class="btn-delete-row" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'))" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Pilih modul & hapus nilai untuk siswa ini">
                                     🗑️ Hapus Nilai...
                                 </button>
@@ -5196,9 +5403,12 @@ function renderDashboard() {
                         `;
                     } else {
                         actionHtml = `
-                            <button type="button" class="btn btn-secondary" onclick="remindStudent(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'both')" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pengingat WhatsApp Belum Ujian">
-                                📲 Ingatkan
-                            </button>
+                            <div style="display: flex; align-items: center; justify-content: center; gap: 5px; flex-wrap: wrap;">
+                                ${editBtnHtml}
+                                <button type="button" class="btn btn-secondary" onclick="remindStudent(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'both')" style="padding: 4px 8px; font-size: 0.72rem; border-radius: 6px; font-weight: 700;" title="Salin Pengingat WhatsApp Belum Ujian">
+                                    📲 Ingatkan
+                                </button>
+                            </div>
                         `;
                     }
 
@@ -5278,6 +5488,9 @@ function renderDashboard() {
                                     🔍 Periksa
                                 </button>
                                 ${r.isCheated ? `<button class="btn-detail-row" style="color: #34d399; border-color: rgba(16,185,129,0.4);" title="Setujui siswa melanjutkan kuis kembali" onclick="approveStudentContinueQuiz('', decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), '${filterModule}')">✅ Setujui</button>` : ''}
+                                <button class="btn-detail-row" title="Edit nilai siswa pada modul ini" onclick="openEditStudentScoreModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), '${filterModule}')">
+                                    ✏️ Edit
+                                </button>
                                 <button class="btn-delete-row" title="Hapus nilai siswa ini pada modul ini" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), '${filterModule}', ${r.score})">
                                     🗑️ Hapus
                                 </button>

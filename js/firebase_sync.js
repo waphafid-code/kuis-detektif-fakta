@@ -171,7 +171,7 @@ async function saveRecordToFirebase(record, proofCode) {
                 isRemedial: !!record.isRemedial,
                 originalScore: record.isRemedial ? (record.originalScore ?? null) : null,
                 remedialScore: record.isRemedial ? (record.remedialScore ?? null) : null,
-                ...(record.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: record.adjustmentNote || '' } : {}),
+                ...(record.adjustedByTeacher ? { adjustedByTeacher: true, ...(record.adjustedScore != null ? { adjustedScore: Number(record.adjustedScore) } : {}), adjustmentNote: record.adjustmentNote || '' } : {}),
                 ...(record.remedialDate ? { remedialDate: record.remedialDate } : {}),
                 topicBreakdown: record.topicBreakdown || null,
                 detailedAnswers: (typeof compactDetailedAnswersForCloud === 'function')
@@ -338,7 +338,7 @@ function mapFirebaseRows(data) {
                 isRemedial: !!wqObj.isRemedial,
                 originalScore: wqObj.originalScore,
                 remedialScore: wqObj.remedialScore,
-                ...(wqObj.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: wqObj.adjustmentNote || '' } : {}),
+                ...(wqObj.adjustedByTeacher ? { adjustedByTeacher: true, ...(wqObj.adjustedScore != null ? { adjustedScore: Number(wqObj.adjustedScore) } : {}), adjustmentNote: wqObj.adjustmentNote || '' } : {}),
                 ...(wqObj.remedialDate ? { remedialDate: wqObj.remedialDate } : {})
             } : {})
         });
@@ -463,7 +463,7 @@ async function fetchFirebaseRecords() {
                         isRemedial: !!r.wrong_questions.isRemedial,
                         originalScore: r.wrong_questions.originalScore,
                         remedialScore: r.wrong_questions.remedialScore,
-                        ...(r.wrong_questions.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: r.wrong_questions.adjustmentNote || '' } : {}),
+                        ...(r.wrong_questions.adjustedByTeacher ? { adjustedByTeacher: true, ...(r.wrong_questions.adjustedScore != null ? { adjustedScore: Number(r.wrong_questions.adjustedScore) } : {}), adjustmentNote: r.wrong_questions.adjustmentNote || '' } : {}),
                         ...(r.wrong_questions.remedialDate ? { remedialDate: r.wrong_questions.remedialDate } : {})
                     } : {})
                 });

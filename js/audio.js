@@ -484,7 +484,7 @@ function filterDeletedRecords(list) {
 window.filterDeletedRecords = filterDeletedRecords;
 
 const OFFICIAL_DATA_SYNC_KEY = 'quizmaster_official_pdf_sync_ver';
-const CURRENT_OFFICIAL_VERSION = '20261128_official_remedial_fix_v13';
+const CURRENT_OFFICIAL_VERSION = '20261201_official_fix_v14';
 
 function getCleanOfficialBaseline() {
     const raw = (typeof OFFICIAL_EXAM_RESULTS !== 'undefined' && Array.isArray(OFFICIAL_EXAM_RESULTS))
@@ -565,7 +565,7 @@ async function checkCloudStudentSubmission(name, cls, targetModId) {
                         statusNote: wq.statusNote || null,
                         submissionProofId: wq.proofId || r.id,
                         timestamp: Number(wq.timestamp) || _parseRecordDateUtcMs(r.quiz_date) || 0,
-                        ...(wq.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: wq.adjustmentNote || '' } : {}),
+                        ...(wq.adjustedByTeacher ? { adjustedByTeacher: true, ...(wq.adjustedScore != null ? { adjustedScore: Number(wq.adjustedScore) } : {}), adjustmentNote: wq.adjustmentNote || '' } : {}),
                         ...(wq.remedialDate ? { remedialDate: wq.remedialDate } : {})
                     });
                 });
@@ -1721,7 +1721,7 @@ async function syncWithBackend(showFeedback = false) {
                             isRemedial: !!wqObj.isRemedial,
                             originalScore: wqObj.originalScore,
                             remedialScore: wqObj.remedialScore,
-                            ...(wqObj.adjustedByTeacher ? { adjustedByTeacher: true, adjustmentNote: wqObj.adjustmentNote || '' } : {}),
+                            ...(wqObj.adjustedByTeacher ? { adjustedByTeacher: true, ...(wqObj.adjustedScore != null ? { adjustedScore: Number(wqObj.adjustedScore) } : {}), adjustmentNote: wqObj.adjustmentNote || '' } : {}),
                             ...(wqObj.remedialDate ? { remedialDate: wqObj.remedialDate } : {})
                         };
                     }
