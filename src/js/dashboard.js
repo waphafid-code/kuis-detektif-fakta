@@ -3889,7 +3889,9 @@ let currentWaReminderCategory = 'all';
 
 function setWaReminderCategory(category) {
     if (typeof sfxClick === 'function') sfxClick();
-    currentWaReminderCategory = category || 'all';
+    const modSelect = document.getElementById('wa-remind-module');
+    const isTryoutSel = modSelect && modSelect.value === 'modul_tryout_terpadu';
+    currentWaReminderCategory = (isTryoutSel && category === 'remedial') ? 'all' : (category || 'all');
 
     // Update active button state
     ['all', 'unsubmitted', 'remedial'].forEach(cat => {
@@ -3978,6 +3980,25 @@ function updateWaReminderPreview() {
     const modSelect = document.getElementById('wa-remind-module');
     const selectedClass = classSelect ? classSelect.value : 'all';
     const selectedModule = modSelect ? modSelect.value : 'all';
+    const isTryoutOnly = (selectedModule === 'modul_tryout_terpadu');
+
+    if (isTryoutOnly && currentWaReminderCategory === 'remedial') {
+        currentWaReminderCategory = 'all';
+        ['all', 'unsubmitted', 'remedial'].forEach(c => {
+            const b = document.getElementById(`btn-wa-cat-${c}`);
+            if (b) b.classList.toggle('active', c === 'all');
+        });
+    }
+
+    const btnRemCat = document.getElementById('btn-wa-cat-remedial');
+    if (btnRemCat) btnRemCat.style.display = isTryoutOnly ? 'none' : '';
+    const remBadgeEl = document.getElementById('wa-badge-remedial');
+    if (remBadgeEl && remBadgeEl.parentElement) {
+        remBadgeEl.parentElement.style.display = isTryoutOnly ? 'none' : '';
+        if (remBadgeEl.parentElement.previousElementSibling) {
+            remBadgeEl.parentElement.previousElementSibling.style.display = isTryoutOnly ? 'none' : '';
+        }
+    }
 
     const classes = (selectedClass === 'all')
         ? ['X E 1', 'X E 2', 'X E 3', 'X E 4', 'X E 5', 'X E 6']
@@ -4014,8 +4035,10 @@ function updateWaReminderPreview() {
             });
 
             // "Semua Modul Aktif" dinilai PER MODUL: siswa harus tuntas di setiap modul,
-            // bukan cukup punya satu catatan di modul mana pun.
-            const modsToCheck = (selectedModule === 'all') ? WA_REMINDER_MODULES.map(m => m.id) : [selectedModule];
+            // dan khusus kategori Remedial tidak menyertakan Tryout Terpadu karena TO tidak bisa remedial.
+            const modsToCheck = (selectedModule === 'all')
+                ? WA_REMINDER_MODULES.filter(m => !(currentWaReminderCategory === 'remedial' && m.id === 'modul_tryout_terpadu')).map(m => m.id)
+                : [selectedModule];
             const missingMods = [];
             const remedialMods = [];
             const exhaustedFailedMods = [];
@@ -4061,10 +4084,15 @@ function updateWaReminderPreview() {
 
     // Compose formatted WhatsApp Markdown Message (Professional Academic Standard)
     const teacherName = 'Muhammad Hafidh Putra Roshadi, S.Pd.';
-    const modTitle = getHumanModuleName(selectedModule);
+    const cat = currentWaReminderCategory || 'all';
+    const modTitle = (selectedModule === 'all' && cat === 'remedial')
+        ? 'Penilaian Harian 1–4 (Tanpa Tryout)'
+        : getHumanModuleName(selectedModule);
     const classTitle = (selectedClass === 'all') ? 'Semua Kelas (X E 1 - X E 6)' : selectedClass;
 
-    let text = `*PEMBERITAHUAN EVALUASI & REMEDIAL INFORMATIKA*\n`;
+    let text = isTryoutOnly
+        ? `*PEMBERITAHUAN TRYOUT TERPADU INFORMATIKA*\n`
+        : `*PEMBERITAHUAN EVALUASI & REMEDIAL INFORMATIKA*\n`;
     text += `*SMAN 4 PADANG*\n\n`;
     text += `Guru Pengampu : ${teacherName}\n`;
     text += `Mata Pelajaran : Informatika\n`;
@@ -4072,8 +4100,6 @@ function updateWaReminderPreview() {
     text += `Materi / Modul : ${modTitle}\n`;
     text += `Standar KKM : 80\n`;
     text += `--------------------------------------------------\n\n`;
-
-    const cat = currentWaReminderCategory || 'all';
 
     if (cat === 'all' || cat === 'unsubmitted') {
         if (unsubmitted.length > 0) {
@@ -4112,12 +4138,17 @@ function updateWaReminderPreview() {
     }
 
     text += `--------------------------------------------------\n`;
-    text += `*Tautan Akses Kuis & Remedial:*\n`;
+    text += isTryoutOnly ? `*Tautan Akses Tryout:*\n` : `*Tautan Akses Kuis & Remedial:*\n`;
     text += `https://waphafid-code.github.io/kuis-detektif-fakta/\n\n`;
     text += `*Petunjuk Pelaksanaan:*\n`;
-    text += `1. Siswa yang belum mengikuti kuis dimohon segera menyelesaikan evaluasi melalui tautan di atas.\n`;
-    text += `2. Siswa yang terdaftar pada remedial dipersilakan mengakses fitur remedial untuk perbaikan nilai.\n`;
-    text += `3. Kerjakan secara mandiri, teliti, dan penuh tanggung jawab.\n\n`;
+    if (isTryoutOnly) {
+        text += `1. Siswa yang belum mengikuti Tryout Terpadu dimohon segera menyelesaikannya melalui tautan di atas.\n`;
+        text += `2. Tryout hanya dapat dikerjakan 1 kali (tidak ada remedial). Kerjakan secara mandiri, teliti, dan penuh tanggung jawab.\n\n`;
+    } else {
+        text += `1. Siswa yang belum mengikuti kuis dimohon segera menyelesaikan evaluasi melalui tautan di atas.\n`;
+        text += `2. Siswa yang terdaftar pada remedial PH dipersilakan mengakses fitur remedial untuk perbaikan nilai.\n`;
+        text += `3. Kerjakan secara mandiri, teliti, dan penuh tanggung jawab.\n\n`;
+    }
     text += `Terima kasih atas perhatian dan kerja samanya.`;
 
     const previewArea = document.getElementById('wa-remind-preview-text');
