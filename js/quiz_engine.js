@@ -2156,20 +2156,22 @@ async function initiateQuiz() {
                 return false;
             };
 
+        const isTryoutNoRemedial = targetModId === 'modul_tryout_terpadu';
         const evalRem = (typeof window !== 'undefined' && typeof window.evaluateRemedialEligibility === 'function')
             ? window.evaluateRemedialEligibility({
                 attempts: previousAttempts,
                 policy,
                 isRemedialConfigEnabled: isRemedialAllowed,
                 isDemo: isDemoStudent,
-                kkm: REMEDIAL_KKM
+                kkm: REMEDIAL_KKM,
+                moduleId: targetModId
             })
             : (() => {
                 const validAtt = previousAttempts.filter(r => !r.isCheated || Number(r.score) > 0);
                 const best = validAtt.length > 0 ? Math.max(...validAtt.map(r => Number(r.score) || 0)) : 0;
                 const remRec = validAtt.find(r => !r.adjustedByTeacher && r.isRemedial && !isPreFixRemedial(r)) || null;
                 const usedRem = !isDemoStudent && !!remRec;
-                const remOpen = !!(isRemedialAllowed || policy === 'allow_remedy');
+                const remOpen = !isTryoutNoRemedial && !!(isRemedialAllowed || policy === 'allow_remedy');
                 if (isDemoStudent) return { status: (remOpen && validAtt.length > 0 && best < REMEDIAL_KKM) ? 'eligible' : 'allowed', canProceed: true, bestScore: best, attemptCount: previousAttempts.length, hasUsedRemedial: false };
                 if (policy === 'allow_multiple') return { status: 'allowed', canProceed: true, bestScore: best, attemptCount: previousAttempts.length, hasUsedRemedial: usedRem };
                 if (usedRem) {
@@ -2189,6 +2191,9 @@ async function initiateQuiz() {
                 if (remOpen && validAtt.length > 0 && best < REMEDIAL_KKM) return { status: 'eligible', canProceed: true, bestScore: best, attemptCount: previousAttempts.length, hasUsedRemedial: false };
                 if (policy === 'allow_twice_highest' && previousAttempts.length >= 2) {
                     return { status: 'blocked_twice', canProceed: false, bestScore: best, attemptCount: previousAttempts.length, blockTitle: 'Respon Sudah Tercatat (2x)', blockMessage: `Batas Pengumpulan Tercapai: Anda telah mengirimkan jawaban sebanyak 2 kali untuk modul ini. Nilai tertinggi Anda (${best}/100) telah tersimpan permanen di dasbor guru.` };
+                }
+                if (policy === 'allow_remedy' && isTryoutNoRemedial && validAtt.length > 0) {
+                    return { status: 'blocked_tryout_no_remedial', canProceed: false, bestScore: best, attemptCount: previousAttempts.length, blockTitle: 'Tryout Terpadu Tidak Memiliki Remedial', blockMessage: `Anda sudah menyelesaikan Tryout Terpadu dengan nilai ${best}/100. Khusus modul Tryout Terpadu hanya dapat dikerjakan 1 kali dan tidak tersedia remedial.` };
                 }
                 if (policy === 'allow_remedy' && validAtt.length > 0 && best >= REMEDIAL_KKM) {
                     return { status: 'already_passed', canProceed: false, bestScore: best, attemptCount: previousAttempts.length, blockTitle: 'Anda Sudah Lulus KKM', blockMessage: `Anda sudah lulus KKM pada modul ini dengan nilai ${best}/100. Pengerjaan ulang hanya dibuka untuk siswa remedial.` };
@@ -4422,9 +4427,10 @@ async function finishQuiz() {
     const isGenuineRemCheck = (typeof window !== 'undefined' && typeof window.isGenuineStudentRemedial === 'function')
         ? window.isGenuineStudentRemedial
         : (r) => !!(r && !r.adjustedByTeacher && r.isRemedial && !isPreFixRem(r));
+    const isTryoutNoRemedial = activeModId === 'modul_tryout_terpadu';
     const hasAlreadyRemedialed = !isCurrentStudentDemo() && prevStudentAttempts.some(r => isGenuineRemCheck(r));
-    const effectiveRemConfigOpen = isRemedialConfigEnabled || submissionPolicy === 'allow_remedy';
-    const canOfferRemedial = !isPassed && !isRemedialSession && effectiveRemConfigOpen && !hasAlreadyRemedialed && submissionPolicy !== 'allow_multiple';
+    const effectiveRemConfigOpen = !isTryoutNoRemedial && (isRemedialConfigEnabled || submissionPolicy === 'allow_remedy');
+    const canOfferRemedial = !isTryoutNoRemedial && !isPassed && !isRemedialSession && effectiveRemConfigOpen && !hasAlreadyRemedialed && submissionPolicy !== 'allow_multiple';
 
     if (canOfferRemedial) {
         remedialSourceRecord = record;
@@ -4457,7 +4463,7 @@ async function finishQuiz() {
                 openRemedialOffer(studentName, studentClass, activeModTitle, record);
             }
         }, 1300);
-    } else if (!isPassed && (isRemedialSession || hasAlreadyRemedialed) && !isCurrentStudentDemo() && submissionPolicy !== 'allow_multiple') {
+    } else if (!isTryoutNoRemedial && !isPassed && (isRemedialSession || hasAlreadyRemedialed) && !isCurrentStudentDemo() && submissionPolicy !== 'allow_multiple') {
         // 🔒 Sudah remedial 1x tetapi nilai akhir masih < KKM: tampilkan pesan jelas bahwa remedial cuma bisa 1x
         if (remedialCard) {
             remedialCard.style.display = 'flex';
@@ -4718,8 +4724,20 @@ function startDeliveryRetry(record, pill, detailEl, onFullSentCallback) {
 }
 window.startDeliveryRetry = startDeliveryRetry;
 
+function _isTryoutNoRemedialMod(rec) {
+    const rawMod = (rec && rec.moduleId) || (currentActiveModule && currentActiveModule.id) || _activeVaultModuleId() || '';
+    const normMod = (typeof normalizeModuleId === 'function')
+        ? normalizeModuleId(rawMod, rec && rec.id, rec && rec.date)
+        : rawMod;
+    return normMod === 'modul_tryout_terpadu';
+}
+
 let activePendingRemedialRecord = null;
 function openRemedialOffer(name, cls, moduleTitle, rec) {
+    if (_isTryoutNoRemedialMod(rec)) {
+        if (typeof showToast === 'function') showToast('ℹ️ Tryout Terpadu hanya dikerjakan 1 kali dan tidak memiliki remedial.', 'ℹ️');
+        return;
+    }
     activePendingRemedialRecord = rec || null;
     window.__pendingRemedialRec = rec || null;
     if (rec) {
@@ -4749,8 +4767,13 @@ function closeRemedialOffer() {
 async function confirmRemedialStart() {
     const modal = document.getElementById('remedial-offer-modal');
     if (modal) modal.classList.remove('active');
-    window.__remedialConfirmed = true;
     const rec = window.__pendingRemedialRec || remedialSourceRecord || activePendingRemedialRecord;
+    if (_isTryoutNoRemedialMod(rec)) {
+        window.__remedialConfirmed = false;
+        if (typeof showToast === 'function') showToast('ℹ️ Tryout Terpadu hanya dikerjakan 1 kali dan tidak memiliki remedial.', 'ℹ️');
+        return;
+    }
+    window.__remedialConfirmed = true;
     if (rec) {
         remedialSourceRecord = rec;
         window.remedialSourceRecord = rec;
@@ -4925,6 +4948,10 @@ function closeRemedialBriefing() {
 async function executeRemedialSession() {
     closeRemedialBriefing();
     const rec = remedialSourceRecord;
+    if (_isTryoutNoRemedialMod(rec)) {
+        if (typeof showToast === 'function') showToast('ℹ️ Tryout Terpadu hanya dikerjakan 1 kali dan tidak memiliki remedial.', 'ℹ️');
+        return;
+    }
     if (!rec || !Array.isArray(rec.wrongQuestions) || rec.wrongQuestions.length === 0) {
         showToast('Data butir soal remedial tidak ditemukan atau seluruh soal sudah tuntas 100%!', 'ℹ️');
         return;

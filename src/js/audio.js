@@ -251,7 +251,7 @@ window.isGenuineStudentRemedial = isGenuineStudentRemedial;
  * Mengembalikan status eksplisit agar tidak terjadi siswa belum remedial dianggap sudah remedial
  * atau siswa yang sudah remedial 1x bisa terus mengulang saat nilai < KKM.
  */
-function evaluateRemedialEligibility({ attempts, policy = 'single_only', isRemedialConfigEnabled = false, isDemo = false, kkm = 80 }) {
+function evaluateRemedialEligibility({ attempts, policy = 'single_only', isRemedialConfigEnabled = false, isDemo = false, kkm = 80, moduleId = '' }) {
     const allAttempts = Array.isArray(attempts) ? attempts.filter(Boolean) : [];
     const validAttempts = allAttempts.filter(r => !r.isCheated || Number(r.score) > 0);
     const bestScore = validAttempts.length > 0
@@ -260,7 +260,8 @@ function evaluateRemedialEligibility({ attempts, policy = 'single_only', isRemed
     const attemptCount = validAttempts.length;
     const usedRemedialRecord = validAttempts.find(r => isGenuineStudentRemedial(r)) || null;
     const hasUsedRemedial = !isDemo && !!usedRemedialRecord;
-    const effectiveRemedialOpen = !!(isRemedialConfigEnabled || policy === 'allow_remedy');
+    const isTryoutNoRemedial = moduleId === 'modul_tryout_terpadu';
+    const effectiveRemedialOpen = !isTryoutNoRemedial && !!(isRemedialConfigEnabled || policy === 'allow_remedy');
 
     if (isDemo) {
         if (effectiveRemedialOpen && validAttempts.length > 0 && bestScore < kkm) {
@@ -322,6 +323,19 @@ function evaluateRemedialEligibility({ attempts, policy = 'single_only', isRemed
     }
 
     if (policy === 'allow_remedy') {
+        if (isTryoutNoRemedial && validAttempts.length > 0) {
+            return {
+                status: 'blocked_tryout_no_remedial',
+                canProceed: false,
+                bestScore,
+                attemptCount,
+                hasUsedRemedial: false,
+                usedRemedialRecord: null,
+                isRemedialOpen: false,
+                blockTitle: 'Tryout Terpadu Tidak Memiliki Remedial',
+                blockMessage: `Anda sudah menyelesaikan Tryout Terpadu dengan nilai ${bestScore}/100. Khusus modul Tryout Terpadu hanya dapat dikerjakan 1 kali dan tidak tersedia remedial.`
+            };
+        }
         if (validAttempts.length > 0 && bestScore >= kkm) {
             return {
                 status: 'already_passed',

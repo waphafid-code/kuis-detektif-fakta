@@ -4030,10 +4030,11 @@ function updateWaReminderPreview() {
                 // Nilai efektif = terbaik antara nilai awal dan nilai remedial
                 const best = Math.max(...recs.map(r => Math.max(Number(r.score) || 0, Number(r.remedialScore) || 0)));
                 if (best < 80) {
+                    const isTryoutNoRem = (modId === 'modul_tryout_terpadu');
                     const hasUsedRemedial = recs.some(r => (typeof isGenuineStudentRemedial === 'function')
                         ? isGenuineStudentRemedial(r)
                         : (!r.isCheated && !r.adjustedByTeacher && (!!r.remedialAttempt || !!r.isRemedial)));
-                    if (hasUsedRemedial) {
+                    if (isTryoutNoRem || hasUsedRemedial) {
                         exhaustedFailedMods.push({ id: modId, score: best });
                     } else {
                         remedialMods.push({ id: modId, score: best });
@@ -5358,7 +5359,7 @@ function renderDashboard() {
                         window.currentRenderedRecords.push(recTO);
                         tryoutHtml = `
                             <div style="display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap;">
-                                <span class="quiz-score-subpill ${isPassTO ? 'pass' : 'remedy'}" title="Skor Tryout Terpadu (60 Soal • 6 Materi)">${recTO.score} (${isPassTO ? 'Lulus' : 'Remedi'})</span>
+                                <span class="quiz-score-subpill ${isPassTO ? 'pass' : 'remedy'}" title="Skor Tryout Terpadu (60 Soal • 6 Materi, tanpa remedial)">${recTO.score} (${isPassTO ? 'Lulus' : '< KKM'})</span>
                                 <button type="button" class="btn-detail-row" style="padding: 2px 7px; font-size: 0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${rIdxTO}])" title="Periksa Matriks Nilai 6 Materi Tryout">🔍</button>
                                 <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_tryout_terpadu', ${recTO.score})" title="Hapus Nilai Tryout saja">🗑️</button>
                             </div>${formatCompactStamp(recTO)}

@@ -1098,11 +1098,15 @@
         }
 
         // ============================================================
-        // F. INTENT: SISWA REMEDIAL & NILAI DI BAWAH KKM 80 (SEMUA 5 MODUL)
+        // F. INTENT: SISWA REMEDIAL & NILAI DI BAWAH KKM 80 (4 PH — TRYOUT TIDAK BISA REMEDIAL)
         // ============================================================
         const isRemedialQuery = /\b(remedial|remedi|di\s*bawah\s*80|kurang\s*dari\s*80|tidak\s*tuntas|belum\s*tuntas|tidak\s*lulus|gagal|skor\s*rendah)\b/i.test(p);
         if (isRemedialQuery) {
-            const modsToInspect = targetMod ? [targetMod] : ctx.modules;
+            if (targetMod && targetMod.id === 'modul_tryout_terpadu') {
+                return `### ℹ️ Tryout Terpadu Tidak Memiliki Fitur Remedial\n\n` +
+                       `Sesuai aturan sistem, **Tryout Terpadu (60 Soal)** hanya dapat dikerjakan **1 kali** dan **tidak bisa remedial**. Remedial hanya berlaku untuk **PH 1 – PH 4**.`;
+            }
+            const modsToInspect = targetMod ? [targetMod] : ctx.modules.filter(m => m.id !== 'modul_tryout_terpadu');
             let reply = `### 🩺 Siswa Perlu Remedial (Skor < KKM 80) ${targetClass ? `(${targetClass})` : ''}\n\n`;
 
             modsToInspect.forEach((m, idx) => {

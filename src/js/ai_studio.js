@@ -109,10 +109,10 @@ function _computeStudentModuleStatuses(name, cls, modulesList, extraRecords = []
             return { module: m, status: 'unsubmitted', bestScore: null, kkm, tag: '❌ [BELUM DIKERJAKAN]' };
         }
         const evalRes = (typeof evaluateRemedialEligibility === 'function')
-            ? evaluateRemedialEligibility({ attempts: modRecs, policy, isRemedialConfigEnabled: isRemOpen, isDemo, kkm })
-            : { status: Math.max(...validRecs.map(r => Number(r.score) || 0)) >= kkm ? 'already_passed' : 'eligible', bestScore: Math.max(...validRecs.map(r => Number(r.score) || 0)), hasUsedRemedial: false };
+            ? evaluateRemedialEligibility({ attempts: modRecs, policy, isRemedialConfigEnabled: isRemOpen, isDemo, kkm, moduleId: m.id })
+            : { status: (m.id !== 'modul_tryout_terpadu' && Math.max(...validRecs.map(r => Number(r.score) || 0)) < kkm) ? 'eligible' : 'already_passed', bestScore: Math.max(...validRecs.map(r => Number(r.score) || 0)), hasUsedRemedial: false };
 
-        if (evalRes.status === 'eligible' || (policy === 'allow_multiple' && evalRes.bestScore < kkm && !evalRes.hasUsedRemedial)) {
+        if (m.id !== 'modul_tryout_terpadu' && (evalRes.status === 'eligible' || (policy === 'allow_multiple' && evalRes.bestScore < kkm && !evalRes.hasUsedRemedial))) {
             return { module: m, status: 'needs_remedial', bestScore: evalRes.bestScore, kkm, tag: `🔁 [BELUM REMEDIAL • ${evalRes.bestScore}]` };
         }
         if (evalRes.hasUsedRemedial) {
