@@ -996,7 +996,7 @@
             const pctPartial = Math.round((ctx.finishedPartial5.length / ctx.totalEnrolled) * 100);
             const pctNone = Math.round((ctx.finishedNone5.length / ctx.totalEnrolled) * 100);
 
-            let reply = `### 🗺️ Peta Proses Belajar Mengajar Real-time (5 Modul Evaluasi)\n\n`;
+            let reply = `### 🗺️ Peta Proses Belajar Mengajar Real-time & Masukan Analitis (5 Modul)\n\n`;
             reply += `Berikut potret menyeluruh aktivitas belajar **${ctx.totalEnrolled} siswa SMAN 4 Padang (X E 1 – X E 6)** saat ini:\n\n`;
 
             reply += `**1. 📊 Status Ketuntasan Kelengkapan 5 Modul (4 PH + Tryout):**\n`;
@@ -1021,7 +1021,7 @@
             });
 
             const totalRemedialAny = ctx.studentProfiles.filter(s => ctx.modules.some(m => s.modules[m.id].has && s.modules[m.id].score < 80)).length;
-            reply += `\n**4. 💡 Rekomendasi Tindakan Guru:**\n`;
+            reply += `\n**4. 💡 Masukan & Rekomendasi Tindakan Guru:**\n`;
             reply += `1. **Pengingat Grup Kelas:** Sebanyak \`${ctx.finishedNone5.length} siswa\` belum mengerjakan satu pun modul, dan \`${ctx.moduleStats['modul_tryout_terpadu'].missingList.length} siswa\` belum mengerjakan Tryout Terpadu. Gunakan fitur **Pengingat WhatsApp** di dasbor.\n`;
             reply += `2. **Fokus Remedial:** Terdapat \`${totalRemedialAny} siswa\` yang masih memiliki minimal 1 modul bernilai \`< 80\`.`;
 
@@ -1036,7 +1036,7 @@
             let list = ctx.finishedNone5;
             if (targetClass) list = list.filter(s => s.class === targetClass);
 
-            let reply = `### ❌ Siswa yang BELUM Mengerjakan Sama Sekali (0/5 Modul) ${targetClass ? `(${targetClass})` : ''}\n\n`;
+            let reply = `### ❌ Siswa yang BELUM Mengerjakan Kedua Modul Sama Sekali / 0 Modul ${targetClass ? `(${targetClass})` : ''}\n\n`;
             reply += `Ditemukan **${list.length} siswa** ${targetClass ? `di kelas **${targetClass}**` : 'di seluruh kelas'} yang belum memiliki nilai di semua 5 modul (4 PH + Tryout):\n\n`;
 
             if (list.length === 0) {
@@ -1056,7 +1056,7 @@
             let list = ctx.finishedPartial5;
             if (targetClass) list = list.filter(s => s.class === targetClass);
 
-            let reply = `### ⚠️ Siswa yang Belum Lengkap (Baru 1–4 dari 5 Modul) ${targetClass ? `(${targetClass})` : ''}\n\n`;
+            let reply = `### ⚠️ Siswa yang Baru Mengerjakan Salah Satu Modul Saja / Parsial (1–4 dari 5 Modul) ${targetClass ? `(${targetClass})` : ''}\n\n`;
             reply += `Terdapat **${list.length} siswa** ${targetClass ? `di kelas **${targetClass}**` : ''} yang statusnya masih parsial:\n\n`;
 
             if (list.length === 0) {
