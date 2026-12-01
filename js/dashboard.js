@@ -5089,6 +5089,18 @@ function renderDashboard() {
                     }
                 } else if (!isSingleModuleView) {
                     // ──── RENDER MODE KOMPARASI 2 KUIS (ALL) ────
+                    const formatCompactStamp = (rec) => {
+                        if (!rec) return '';
+                        const rawDate = (rec.date && rec.date !== '-') ? String(rec.date).trim() : '';
+                        const rawTime = (rec.time && rec.time !== '-') ? String(rec.time).trim() : '';
+                        if (!rawDate && !rawTime) return '';
+                        const shortDate = rawDate.replace(/\/20(\d{2})$/, '');
+                        const shortTime = rawTime.replace(/\s*WIB$/i, '');
+                        const compactText = [shortDate, shortTime].filter(Boolean).join(' • ');
+                        const fullText = [rawDate, rawTime].filter(Boolean).join(' • ');
+                        return `<div style="font-size:0.65rem;color:var(--text-muted);margin-top:3px;white-space:nowrap;line-height:1.15;" title="Dikirim: ${escapeHtml(fullText)}">🕒 ${escapeHtml(compactText)}</div>`;
+                    };
+
                     let kuis1Html = '';
                     if (item.hasFakta && item.recordFakta) {
                         const rec1 = item.recordFakta;
@@ -5100,7 +5112,7 @@ function renderDashboard() {
                                 <span class="quiz-score-subpill ${isPass1 ? 'pass' : 'remedy'}" title="${escapeHtml(getRemedialMeta(rec1).title || '')}">${rec1.score} (${isPass1 ? 'Lulus' : 'Remedi'})${rec1.isRemedial ? ' 🔁' : ''}</span>${getRemedialMeta(rec1).state === 'perlu' ? '<span class="badge-remedial-needed" style="font-size:0.62rem;">Perlu Remedial</span>' : (getRemedialMeta(rec1).state === 'none' ? '' : '<span class="' + (getRemedialMeta(rec1).state === 'tuntas' ? 'badge-remedial-tuntas' : 'badge-remedial-gagal') + '" style="font-size:0.62rem;">' + getRemedialMeta(rec1).short + '</span>')}
                                 <button type="button" class="btn-detail-row" style="padding: 2px 7px; font-size: 0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${rIdx1}])" title="Periksa Lembar Kuis 1">🔍</button>
                                 <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_detektif_fakta', ${rec1.score})" title="Hapus Nilai Kuis 1 (Detektif Fakta) saja">🗑️</button>
-                            </div>
+                            </div>${formatCompactStamp(rec1)}
                         `;
                     } else {
                         kuis1Html = `<span class="quiz-score-subpill waiting">⏳ Belum</span>`;
@@ -5117,7 +5129,7 @@ function renderDashboard() {
                                 <span class="quiz-score-subpill ${isPass2 ? 'pass' : 'remedy'}" title="${escapeHtml(getRemedialMeta(rec2).title || '')}">${rec2.score} (${isPass2 ? 'Lulus' : 'Remedi'})${rec2.isRemedial ? ' 🔁' : ''}</span>${getRemedialMeta(rec2).state === 'perlu' ? '<span class="badge-remedial-needed" style="font-size:0.62rem;">Perlu Remedial</span>' : (getRemedialMeta(rec2).state === 'none' ? '' : '<span class="' + (getRemedialMeta(rec2).state === 'tuntas' ? 'badge-remedial-tuntas' : 'badge-remedial-gagal') + '" style="font-size:0.62rem;">' + getRemedialMeta(rec2).short + '</span>')}
                                 <button type="button" class="btn-detail-row" style="padding: 2px 7px; font-size: 0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${rIdx2}])" title="Periksa Lembar Kuis 2">🔍</button>
                                 <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_jaringan_keamanan', ${rec2.score})" title="Hapus Nilai Kuis 2 (Keamanan Jaringan) saja">🗑️</button>
-                            </div>
+                            </div>${formatCompactStamp(rec2)}
                         `;
                     } else {
                         kuis2Html = `<span class="quiz-score-subpill waiting">⏳ Belum</span>`;
@@ -5128,7 +5140,7 @@ function renderDashboard() {
                         const idx = window.currentRenderedRecords.length;
                         window.currentRenderedRecords.push(record);
                         const pass = Number(record.score) >= 80;
-                        return `<div style="display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;"><span class="quiz-score-subpill ${pass ? 'pass' : 'remedy'}" title="Nilai asli hasil pengumpulan siswa">${record.score}</span><button type="button" class="btn-detail-row" style="padding:2px 7px;font-size:0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${idx}])" title="Periksa hasil ${label}">🔍</button><button type="button" class="btn-delete-row" style="padding:2px 6px;font-size:0.7rem;border-radius:4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'),decodeURIComponent('${encodeURIComponent(item.class || '')}'),'${moduleId}',${record.score})" title="Hapus nilai ${label}">🗑️</button></div>`;
+                        return `<div style="display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;"><span class="quiz-score-subpill ${pass ? 'pass' : 'remedy'}" title="Nilai asli hasil pengumpulan siswa">${record.score}</span><button type="button" class="btn-detail-row" style="padding:2px 7px;font-size:0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${idx}])" title="Periksa hasil ${label}">🔍</button><button type="button" class="btn-delete-row" style="padding:2px 6px;font-size:0.7rem;border-radius:4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'),decodeURIComponent('${encodeURIComponent(item.class || '')}'),'${moduleId}',${record.score})" title="Hapus nilai ${label}">🗑️</button></div>${formatCompactStamp(record)}`;
                     };
                     const panduanHtml = renderModuleScore(item.recordPanduan, 'modul_hki_profesi_budaya', 'Panduan Generasi Digital');
                     const privasiHtml = renderModuleScore(item.recordPrivasi, 'modul_etika_privasi_keamanan', 'Privasi & Keamanan Digital');
@@ -5144,7 +5156,7 @@ function renderDashboard() {
                                 <span class="quiz-score-subpill ${isPassTO ? 'pass' : 'remedy'}" title="Skor Tryout Terpadu (60 Soal • 6 Materi)">${recTO.score} (${isPassTO ? 'Lulus' : 'Remedi'})</span>
                                 <button type="button" class="btn-detail-row" style="padding: 2px 7px; font-size: 0.7rem;" onclick="openStudentDetailModal(window.currentRenderedRecords[${rIdxTO}])" title="Periksa Matriks Nilai 6 Materi Tryout">🔍</button>
                                 <button type="button" class="btn-delete-row" style="padding: 2px 6px; font-size: 0.7rem; border-radius: 4px;" onclick="openDeleteStudentModuleModal(decodeURIComponent('${encodeURIComponent(item.name || '')}'), decodeURIComponent('${encodeURIComponent(item.class || '')}'), 'modul_tryout_terpadu', ${recTO.score})" title="Hapus Nilai Tryout saja">🗑️</button>
-                            </div>
+                            </div>${formatCompactStamp(recTO)}
                         `;
                     } else {
                         tryoutHtml = `<span class="quiz-score-subpill waiting">⏳ Belum</span>`;

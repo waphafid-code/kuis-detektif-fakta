@@ -1121,6 +1121,9 @@ async function _flushPendingRecordsInner(queue, options) {
             if (typeof window === 'undefined') return false;
             const ua = navigator.userAgent || '';
             const isMobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+            const isTouchDevice = ('ontouchstart' in window) ||
+                (navigator.maxTouchPoints > 0) ||
+                (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches);
             const lowRAM = (navigator.deviceMemory && navigator.deviceMemory <= 3);
             const lowCores = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4);
             const smallScreen = (window.innerWidth < 768 || (window.screen && window.screen.width < 768));
@@ -1130,7 +1133,7 @@ async function _flushPendingRecordsInner(queue, options) {
                 localStorage.getItem('skuad_tier_override') === 'low'
             );
 
-            isPotatoDevice = !!(manualModeRingan || isMobileUA || smallScreen || lowRAM || lowCores);
+            isPotatoDevice = !!(manualModeRingan || isMobileUA || isTouchDevice || smallScreen || lowRAM || lowCores);
 
             if (isPotatoDevice && typeof document !== 'undefined' && document.documentElement) {
                 document.documentElement.classList.add('hp-kentang');

@@ -46,11 +46,20 @@ class Particle {
     }
 }
 
+function isMobileOrTouchDevice() {
+    const isTouch = (typeof window !== 'undefined') && (
+        ('ontouchstart' in window) ||
+        (navigator.maxTouchPoints > 0) ||
+        (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches)
+    );
+    return (typeof window !== 'undefined' && window.innerWidth < 992) || isTouch;
+}
+
 function initParticles() {
     if (!ensureCanvas()) return;
     resizeCanvas();
-    const isMobile = window.innerWidth < 768;
-    // 0 di mobile (hemat baterai & CPU), 14 di desktop (ringan & mulus)
+    const isMobile = isMobileOrTouchDevice();
+    // 0 di mobile/touch (hemat baterai & CPU, termasuk mode situs desktop di HP), 14 di desktop
     const count = isMobile ? 0 : 14;
     particles = [];
     for (let i = 0; i < count; i++) particles.push(new Particle());
@@ -66,8 +75,8 @@ function drawParticles(timestamp) {
         return;
     }
 
-    // 🛑 Matikan rendering di HP/Tablet (< 992px), perangkat kentang, atau saat siswa sedang aktif di ruang ujian
-    const isMobileOrTablet = window.innerWidth < 992;
+    // 🛑 Matikan rendering di HP/Tablet (< 992px atau layar sentuh), perangkat kentang, atau saat siswa sedang aktif di ruang ujian
+    const isMobileOrTablet = isMobileOrTouchDevice();
     const isPotato = (typeof document !== 'undefined') && (
         document.documentElement.classList.contains('hp-kentang') ||
         (typeof DeviceTier !== 'undefined' && DeviceTier.isModeRingan && DeviceTier.isModeRingan())
@@ -251,4 +260,4 @@ function spawnRandomEmojis(emoji, count) {
     }
 }
 
-// ============================================================
+// ============================================================
