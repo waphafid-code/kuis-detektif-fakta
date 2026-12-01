@@ -4164,12 +4164,25 @@ function updateWaReminderPreview() {
     const previewArea = document.getElementById('wa-remind-preview-text');
     if (previewArea) {
         previewArea.value = text;
+        fitWaPreviewHeight(previewArea);
     }
     const charCount = document.getElementById('wa-preview-char-count');
     if (charCount) {
         charCount.textContent = `${text.length} karakter`;
     }
 }
+// Kotak pratinjau menyesuaikan tinggi isi (maks. 55% tinggi layar) dan tidak pernah lebih kecil dari ~12 baris,
+// sehingga pesan terlihat lengkap dan tidak "mengecil" di layar sempit atau mode situs desktop.
+function fitWaPreviewHeight(ta) {
+    try {
+        if (!ta) return;
+        const minH = 240;
+        const maxH = Math.max(minH, Math.round((window.innerHeight || 700) * 0.55));
+        ta.style.height = 'auto';
+        ta.style.height = Math.min(Math.max(ta.scrollHeight + 6, minH), maxH) + 'px';
+    } catch (e) {}
+}
+window.fitWaPreviewHeight = fitWaPreviewHeight;
 window.updateWaReminderPreview = updateWaReminderPreview;
 
 function copyWaReminderText() {
