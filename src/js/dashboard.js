@@ -3986,16 +3986,20 @@ function updateWaReminderPreview() {
         currentWaReminderCategory = 'all';
         ['all', 'unsubmitted', 'remedial'].forEach(c => {
             const b = document.getElementById(`btn-wa-cat-${c}`);
-            if (b) b.classList.toggle('active', c === 'all');
+            if (b && b.classList && typeof b.classList.toggle === 'function') b.classList.toggle('active', c === 'all');
+            else if (b && b.classList) {
+                if (c === 'all') b.classList.add('active');
+                else b.classList.remove('active');
+            }
         });
     }
 
     const btnRemCat = document.getElementById('btn-wa-cat-remedial');
-    if (btnRemCat) btnRemCat.style.display = isTryoutOnly ? 'none' : '';
+    if (btnRemCat && btnRemCat.style) btnRemCat.style.display = isTryoutOnly ? 'none' : '';
     const remBadgeEl = document.getElementById('wa-badge-remedial');
-    if (remBadgeEl && remBadgeEl.parentElement) {
+    if (remBadgeEl && remBadgeEl.parentElement && remBadgeEl.parentElement.style) {
         remBadgeEl.parentElement.style.display = isTryoutOnly ? 'none' : '';
-        if (remBadgeEl.parentElement.previousElementSibling) {
+        if (remBadgeEl.parentElement.previousElementSibling && remBadgeEl.parentElement.previousElementSibling.style) {
             remBadgeEl.parentElement.previousElementSibling.style.display = isTryoutOnly ? 'none' : '';
         }
     }
