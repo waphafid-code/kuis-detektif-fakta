@@ -4157,6 +4157,8 @@ function updateWaReminderPreview() {
         text += `4. Harap dikerjakan secepat mungkin, jangan ditunda.\n`;
         text += `5. Bagi yang sudah mengerjakan tetapi namanya masih terdaftar di daftar ini, silakan menghubungi Bapak.\n\n`;
     }
+    text += `*KETERANGAN PENTING:*\n`;
+    text += `*PENILAIAN HARIAN ATAU TRYOUT YANG TIDAK DIKERJAKAN MAKA NILAINYA TIDAK AKAN DIISI DAN TIDAK ADA PENGGANTI TUGAS.*\n\n`;
     text += `Terima kasih atas perhatian dan kerja samanya.`;
 
     const previewArea = document.getElementById('wa-remind-preview-text');
