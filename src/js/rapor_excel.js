@@ -281,7 +281,7 @@
         this.cf.forEach(g => { x += g; });
         x += '<pageMargins left="0.4" right="0.4" top="0.6" bottom="0.6" header="0.3" footer="0.3"/>' +
             '<pageSetup paperSize="9" orientation="' + (this.landscape ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/>' +
-            '<headerFooter><oddFooter>&amp;L&amp;8Rapor Hasil Evaluasi — SMAN 4 Padang&amp;R&amp;8Halaman &amp;P dari &amp;N</oddFooter></headerFooter>' +
+            '<headerFooter><oddFooter>&amp;L&amp;8' + xmlEsc(this.footer || 'Rapor Hasil Evaluasi — SMAN 4 Padang') + '&amp;R&amp;8Halaman &amp;P dari &amp;N</oddFooter></headerFooter>' +
             '</worksheet>';
         return x;
     };
@@ -501,10 +501,10 @@
         return { sb: sb, sheets: s2 ? [s1, s2] : [s1], lastDetail: lastDetail };
     }
 
-    async function buildXlsxBlob(snap) {
+    async function buildXlsxBlob(snap, preParts, docTitle) {
         const JSZipCtor = global.JSZip;
         if (typeof JSZipCtor === 'undefined') throw new Error('JSZip belum tersedia');
-        const parts = buildWorkbookParts(snap);
+        const parts = preParts || buildWorkbookParts(snap);
         const zip = new JSZipCtor();
         const n = parts.sheets.length;
 
@@ -528,7 +528,7 @@
         const iso = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
         zip.file('docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
             '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-            '<dc:title>' + xmlEsc('Rapor ' + snap.name + ' - ' + snap.cls) + '</dc:title>' +
+            '<dc:title>' + xmlEsc(docTitle || ('Rapor ' + snap.name + ' - ' + snap.cls)) + '</dc:title>' +
             '<dc:creator>Sistem Evaluasi Detektif Fakta - SMAN 4 Padang</dc:creator>' +
             '<dcterms:created xsi:type="dcterms:W3CDTF">' + iso + '</dcterms:created></cp:coreProperties>');
 
@@ -585,7 +585,7 @@
         buildSnapshot: buildSnapshot,
         buildXlsxBlob: buildXlsxBlob,
         downloadBlob: downloadBlob,
-        _internal: { buildWorkbookParts: buildWorkbookParts, colL: colL }
+        _internal: { buildWorkbookParts: buildWorkbookParts, colL: colL, StyleBook: StyleBook, Sheet: Sheet, xmlEsc: xmlEsc }
     };
     global.buildStudentResultSnapshot = buildSnapshot;
 })(typeof window !== 'undefined' ? window : globalThis);
