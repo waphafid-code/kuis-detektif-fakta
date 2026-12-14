@@ -3765,6 +3765,21 @@ async function finishQuiz() {
         reconciledScore = displayScore;
     }
 
+    // 🕒 MODE SUSULAN: percobaan pertama yang dikerjakan saat Mode Susulan aktif dipatok maksimal 80.
+    // Nilai asli disimpan di rawScoreBeforeCap sebagai arsip; remedial sudah dipatok 80 oleh aturan di atas.
+    const susulanActive = (typeof loadSusulanSetting === 'function') && loadSusulanSetting();
+    const susulanCap = Number(window.SUSULAN_MAX_SCORE) || 80;
+    let isSusulanAttempt = false;
+    let rawScoreBeforeCap = null;
+    if (susulanActive && !isRemedialSession && !isSecondAttempt) {
+        isSusulanAttempt = true;
+        if (displayScore > susulanCap) {
+            rawScoreBeforeCap = displayScore;
+            displayScore = susulanCap;
+            reconciledScore = susulanCap;
+        }
+    }
+
     const isPassed = displayScore >= KKM;
     const activeModuleMeta = currentActiveModule || (window.QuizManager && typeof QuizManager.getActiveModule === 'function' ? QuizManager.getActiveModule() : null);
     const activeModTitle = (activeModuleMeta && activeModuleMeta.title)
@@ -3833,6 +3848,8 @@ async function finishQuiz() {
         name: studentName,
         class: studentClass,
         score: displayScore,
+        isSusulan: isSusulanAttempt || undefined,
+        rawScoreBeforeCap: rawScoreBeforeCap !== null ? rawScoreBeforeCap : undefined,
         isRemedial: isRemedialSession,
         remedialDate: isRemedialSession ? now.toLocaleDateString('id-ID') : null,
         originalScore: isRemedialSession && remedialSourceRecord ? remedialSourceRecord.score : null,
@@ -3879,6 +3896,9 @@ async function finishQuiz() {
         completedAt: now.getTime()
     };
     window.lastQuizScore = displayScore;
+    if (rawScoreBeforeCap !== null && typeof showToast === 'function') {
+        showToast(`Mode Susulan: nilai dibatasi maksimal ${susulanCap} (capaian Anda ${rawScoreBeforeCap}).`, '🕒');
+    }
 
     // Hapus sesi aktif lokal kuis
     try {
