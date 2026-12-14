@@ -5778,7 +5778,7 @@ function exportExcel() {
                 [],
                 [
                     'No', 'Nama Siswa', 'Kelas', 'Skor Total Tryout', 'Status Kelulusan',
-                    'M1 (Fakta)', 'M2 (Browser)', 'M3 (HKI)', 'M4 (Etika)', 'M5 (Jaringan)', 'M6 (Word/Excel)',
+                    'TO M1 (Search Engine & Web Browser)', 'TO M2 (Ekosistem Periksa Fakta)', 'TO M3 (Microsoft Office)', 'TO M4 (Jaringan Komputer)', 'TO M5 (Teknologi Digital, Profesi & HKI)', 'TO M6 (Etika, Keamanan & Privasi Digital)',
                     'Jawaban Benar', 'Total Soal', 'Durasi', 'Waktu Selesai', 'Tanggal'
                 ]
             ];
@@ -5795,12 +5795,12 @@ function exportExcel() {
                     sanitizeSpreadsheetValue(r.class || clsTitle),
                     r.score,
                     r.score >= 80 ? 'LULUS (TUNTAS)' : 'PERLU BELAJAR',
-                    getTopicScore('M1'),
                     getTopicScore('M2'),
+                    getTopicScore('M1'),
+                    getTopicScore('M6'),
+                    getTopicScore('M5'),
                     getTopicScore('M3'),
                     getTopicScore('M4'),
-                    getTopicScore('M5'),
-                    getTopicScore('M6'),
                     r.correct !== undefined ? r.correct : '-',
                     r.total || 60,
                     r.duration || '-',
@@ -5851,103 +5851,68 @@ function exportExcel() {
     }
 
     if (filterModule === 'all') {
-        // ──── MODE KOMPARASI 2 KUIS (EXCEL) ────
-        const buildComparativeSheet = (clsTitle, classesList) => {
-            const rows = [
-                ['SMAN 4 PADANG — LAPORAN KOMPARASI HASIL BELAJAR SISWA'],
-                ['Evaluasi: Kuis 1 (Detektif Fakta) & Kuis 2 (Infrastruktur Jaringan & Keamanan Digital)'],
-                [`Kelas: ${clsTitle}  |  Standar KKM: 80  |  Guru Pengampu: MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.`],
-                [`Waktu Unduh: ${new Date().toLocaleString('id-ID')}`],
-                [],
-                ['No', 'Nama Siswa', 'Kelas', 'Nilai Kuis 1 (Fakta)', 'Status K1', 'Nilai Kuis 2 (Jaringan)', 'Status K2', 'Rata-Rata', 'Status Pengerjaan', 'Hasil Akhir', 'Remedial Kuis 1', 'Remedial Kuis 2']
+        // Rekap PH sesuai kuis yang benar-benar ditugaskan + enam materi TO.
+        const ph = [
+            {id:'modul_detektif_fakta',label:'PH - Ekosistem Periksa Fakta'},
+            {id:'modul_jaringan_keamanan',label:'PH - Jaringan Komputer'},
+            {id:'modul_hki_profesi_budaya',label:'PH - Teknologi Digital, Profesi & HKI'},
+            {id:'modul_etika_privasi_keamanan',label:'PH - Etika, Keamanan & Privasi Digital'}
+        ];
+        const topics = [
+            {code:'M2',label:'TO M1 - Search Engine & Web Browser'},
+            {code:'M1',label:'TO M2 - Ekosistem Periksa Fakta'},
+            {code:'M6',label:'TO M3 - Microsoft Office'},
+            {code:'M5',label:'TO M4 - Jaringan Komputer'},
+            {code:'M3',label:'TO M5 - Teknologi Digital, Profesi Informatika & HKI'},
+            {code:'M4',label:'TO M6 - Etika, Keamanan & Privasi Digital'}
+        ];
+        const best = (c,n,id) => {
+            const found=allRecords.filter(r=>{
+                const mod=typeof normalizeModuleId==='function'?normalizeModuleId(r.moduleId,r.id,r.date):(r.moduleId||modFaktaId);
+                const nm=typeof isNameEquivalent==='function'?isNameEquivalent(r.name,n):(r.name||'').trim().toLowerCase()===n.trim().toLowerCase();
+                const cl=typeof isClassEquivalent==='function'?isClassEquivalent(r.class,c):(r.class||'').replace(/\s+/g,'').toUpperCase()===c.replace(/\s+/g,'').toUpperCase();
+                return nm&&cl&&mod===id;
+            });
+            return found.length?pickBestRecord(found):null;
+        };
+        const topicScore=(r,code)=>{
+            if(!r)return null;
+            const b=r.topicBreakdown||(typeof computeTopicBreakdownFromRecord==='function'?computeTopicBreakdownFromRecord(r):null);
+            const t=b&&b[code];
+            return t&&Number(t.total)>0?Number(t.score):null;
+        };
+        const build=(title,classes)=>{
+            const rows=[
+                ['SMAN 4 PADANG - REKAP NILAI PENILAIAN HARIAN DAN TRYOUT INFORMATIKA'],
+                ['PH hanya memuat kuis yang ditugaskan. Nilai "-" berarti belum ujian/tidak diujikan, bukan nilai 0.'],
+                [`Kelas: ${title} | KKM: 80 | Guru: MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.`],
+                [`Waktu Unduh: ${new Date().toLocaleString('id-ID')}`],[],
+                ['No','Nama Siswa','Kelas',...ph.map(x=>x.label),'Rata-rata PH',...topics.map(x=>x.label),'Rata-rata TO','PH Terisi','TO Terisi']
             ];
-
-            let counter = 1;
-            classesList.forEach(c => {
-                const roster = (typeof STUDENT_ROSTER !== 'undefined' && STUDENT_ROSTER[c]) ? STUDENT_ROSTER[c] : [];
-                roster.forEach(name => {
-                    const cleanName = name.trim().toLowerCase();
-                    const nameMatches = (typeof isNameEquivalent === 'function')
-                        ? (recName) => isNameEquivalent(recName, name)
-                        : (recName) => (recName || '').trim().toLowerCase() === cleanName;
-                    const classMatches = (typeof isClassEquivalent === 'function')
-                        ? (recClass) => isClassEquivalent(recClass, c)
-                        : (recClass) => (recClass || '').replace(/\s+/g, '').toUpperCase() === c.replace(/\s+/g, '').toUpperCase();
-
-                    const recFakta = pickBestRecord(allRecords.filter(r => {
-                        const mod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(r.moduleId, r.id, r.date) : (r.moduleId || modFaktaId);
-                        return nameMatches(r.name) && classMatches(r.class) && mod === modFaktaId;
-                    }));
-                    const recJaringan = pickBestRecord(allRecords.filter(r => {
-                        const mod = (typeof normalizeModuleId === 'function') ? normalizeModuleId(r.moduleId, r.id, r.date) : (r.moduleId || modFaktaId);
-                        return nameMatches(r.name) && classMatches(r.class) && mod === modJaringanId;
-                    }));
-
-                    const s1 = recFakta ? recFakta.score : null;
-                    const s2 = recJaringan ? recJaringan.score : null;
-
-                    let statusPengerjaan = 'Belum Keduanya';
-                    if (s1 !== null && s2 !== null) statusPengerjaan = 'Tuntas 2 Kuis';
-                    else if (s1 !== null) statusPengerjaan = 'Hanya Kuis 1';
-                    else if (s2 !== null) statusPengerjaan = 'Hanya Kuis 2';
-
-                    let avg = '-';
-                    let kelulusan = 'BELUM LENGKAP';
-                    if (s1 !== null && s2 !== null) {
-                        const numericAvg = (s1 + s2) / 2;
-                        avg = numericAvg.toFixed(1);
-                        kelulusan = numericAvg >= 80 ? 'LULUS (TUNTAS)' : 'PERLU REMEDIAL';
-                    } else if (s1 !== null) {
-                        avg = s1;
-                        kelulusan = 'KURANG KUIS 2';
-                    } else if (s2 !== null) {
-                        avg = s2;
-                        kelulusan = 'KURANG KUIS 1';
-                    }
-
-                    rows.push([
-                        counter++,
-                        sanitizeSpreadsheetValue(name),
-                        sanitizeSpreadsheetValue(c),
-                        s1 !== null ? s1 : '-',
-                        s1 !== null ? (s1 >= 80 ? 'Lulus' : 'Remedial') : 'Belum Ujian',
-                        s2 !== null ? s2 : '-',
-                        s2 !== null ? (s2 >= 80 ? 'Lulus' : 'Remedial') : 'Belum Ujian',
-                        avg,
-                        statusPengerjaan,
-                        kelulusan,
-                        remedialExcelLabel(recFakta),
-                        remedialExcelLabel(recJaringan)
-                    ]);
+            let no=1;
+            classes.forEach(c=>{
+                const roster=(typeof STUDENT_ROSTER!=='undefined'&&STUDENT_ROSTER[c])?STUDENT_ROSTER[c]:[];
+                roster.forEach(n=>{
+                    const ps=ph.map(x=>{const r=best(c,n,x.id);return r&&Number.isFinite(Number(r.score))?Number(r.score):null;});
+                    const tr=best(c,n,'modul_tryout_terpadu');
+                    const ts=topics.map(x=>topicScore(tr,x.code));
+                    const pv=ps.filter(x=>x!==null),tv=ts.filter(x=>x!==null);
+                    const pa=pv.length?Number((pv.reduce((a,b)=>a+b,0)/pv.length).toFixed(1)):'-';
+                    const ta=tv.length?Number((tv.reduce((a,b)=>a+b,0)/tv.length).toFixed(1)):'-';
+                    rows.push([no++,sanitizeSpreadsheetValue(n),sanitizeSpreadsheetValue(c),
+                        ...ps.map(x=>x===null?'-':x),pa,...ts.map(x=>x===null?'-':x),ta,`${pv.length}/${ph.length}`,`${tv.length}/${topics.length}`]);
                 });
             });
             return rows;
         };
-
-        const compColWidths = [
-            { wch: 6 }, { wch: 32 }, { wch: 10 }, { wch: 20 },
-            { wch: 14 }, { wch: 24 }, { wch: 14 }, { wch: 14 },
-            { wch: 20 }, { wch: 20 }, { wch: 34 }, { wch: 34 }
-        ];
-
-        if (filterClass === 'all') {
-            const allSheet = buildComparativeSheet('Semua Kelas (X E 1 s/d X E 6)', targetClasses);
-            const wsAll = XLSX.utils.aoa_to_sheet(allSheet);
-            wsAll['!cols'] = compColWidths;
-            XLSX.utils.book_append_sheet(wb, wsAll, 'Komparasi Semua Siswa');
-
-            targetClasses.forEach(c => {
-                const clsSheet = buildComparativeSheet(`Kelas ${c}`, [c]);
-                const wsCls = XLSX.utils.aoa_to_sheet(clsSheet);
-                wsCls['!cols'] = compColWidths;
-                XLSX.utils.book_append_sheet(wb, wsCls, `Kelas ${c}`);
-            });
-        } else {
-            const clsSheet = buildComparativeSheet(`Kelas ${filterClass}`, [filterClass]);
-            const wsCls = XLSX.utils.aoa_to_sheet(clsSheet);
-            wsCls['!cols'] = compColWidths;
-            XLSX.utils.book_append_sheet(wb, wsCls, `Kelas ${filterClass}`);
-        }
+        const widths=[{wch:6},{wch:30},{wch:10},{wch:22},{wch:18},{wch:22},{wch:22},{wch:14},{wch:25},{wch:23},{wch:18},{wch:18},{wch:30},{wch:28},{wch:14},{wch:12},{wch:12}];
+        const add=(title,classes)=>{
+            const ws=XLSX.utils.aoa_to_sheet(build(title,classes));
+            ws['!cols']=widths; ws['!freeze']={xSplit:3,ySplit:5};
+            XLSX.utils.book_append_sheet(wb,ws,title.startsWith('Semua')?'Semua Siswa':title.replace('Kelas ',''));
+        };
+        if(filterClass==='all'){add('Semua Kelas (X E 1 s/d X E 6)',targetClasses);targetClasses.forEach(c=>add(`Kelas ${c}`,[c]));}
+        else add(`Kelas ${filterClass}`,[filterClass]);
     } else {
         // ──── MODE MODUL TUNGGAL (SEMUA MODUL DIDUKUNG DINAMIS) ────
         const activeModId = filterModule;
@@ -6145,7 +6110,7 @@ function exportTeacherPDF() {
 
     try {
         const { jsPDF } = window.jspdf;
-        const doc = new jsPDF('p', 'mm', 'a4');
+        const doc = new jsPDF(filterModule === 'all' ? 'l' : 'p', 'mm', 'a4');
         const nowStr = toPdfSafeText(new Date().toLocaleString('id-ID'));
         const targetClasses = filterClass === 'all' ? ['X E 1', 'X E 2', 'X E 3', 'X E 4', 'X E 5', 'X E 6'] : [filterClass];
 
@@ -6174,142 +6139,55 @@ function exportTeacherPDF() {
         };
 
         if (filterModule === 'all') {
-            // PDF: MODE KOMPARASI SEMUA MODUL (4 PH + TRYOUT)
-            const printComparativeSection = (clsTitle, classesList, isFirstPage = false) => {
-                if (!isFirstPage) doc.addPage();
-
-                doc.setFillColor(15, 23, 42);
-                doc.rect(0, 0, 210, 32, 'F');
-                doc.setFillColor(99, 102, 241);
-                doc.rect(0, 32, 210, 2, 'F');
-
-                doc.setTextColor(129, 140, 248);
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(12.5);
-                doc.text('SMAN 4 PADANG - LAPORAN KOMPARASI HASIL BELAJAR SISWA', 14, 13);
-
-                doc.setTextColor(226, 232, 240);
-                doc.setFontSize(8.5);
-                doc.setFont('helvetica', 'normal');
-                doc.text('Modul: PH1 (Fakta) | PH2 (Jaringan) | PH3 (HKI) | PH4 (Etika) | TO (Tryout)  |  KKM: 80', 14, 20);
-                doc.text(toPdfSafeText(`Guru: MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd. | Kelas: ${clsTitle} | Dicetak: ${nowStr}`), 14, 26);
-
-                let totalStudents = 0;
-                let doneAllCount = 0;
-                let partialCount = 0;
-                let noneCount = 0;
-                let scoreSum = 0;
-                let completedCount = 0;
-
-                const tableBody = [];
-                let counter = 1;
-
-                classesList.forEach(c => {
-                    const roster = (typeof STUDENT_ROSTER !== 'undefined' && STUDENT_ROSTER[c]) ? STUDENT_ROSTER[c] : [];
-                    roster.forEach(name => {
-                        totalStudents++;
-                        const scores = compModules.map(m => {
-                            const rec = findBestForStudentMod(c, name, m.id);
-                            return rec ? Number(rec.score) : null;
-                        });
-                        const filled = scores.filter(s => s !== null);
-                        if (filled.length === compModules.length) doneAllCount++;
-                        else if (filled.length > 0) partialCount++;
-                        else noneCount++;
-
-                        let avgStr = '-';
-                        let statusStr = 'Belum Ujian';
-                        if (filled.length > 0) {
-                            const avgVal = filled.reduce((a, b) => a + b, 0) / filled.length;
-                            avgStr = avgVal.toFixed(1);
-                            scoreSum += avgVal;
-                            completedCount++;
-                            const passedAll = (filled.length === compModules.length) && filled.every(s => s >= 80);
-                            statusStr = passedAll
-                                ? 'TUNTAS SEMUA'
-                                : (avgVal >= 80 ? `LULUS (${filled.length}/5)` : `REMEDIAL (${filled.length}/5)`);
-                        }
-
-                        const fmtScore = s => (s !== null ? `${s} (${s >= 80 ? 'L' : 'R'})` : '-');
-                        tableBody.push([
-                            counter++,
-                            toPdfSafeText(name),
-                            toPdfSafeText(c),
-                            fmtScore(scores[0]),
-                            fmtScore(scores[1]),
-                            fmtScore(scores[2]),
-                            fmtScore(scores[3]),
-                            fmtScore(scores[4]),
-                            avgStr,
-                            statusStr
-                        ]);
+            const ph=[{id:'modul_detektif_fakta'},{id:'modul_jaringan_keamanan'},{id:'modul_hki_profesi_budaya'},{id:'modul_etika_privasi_keamanan'}];
+            const topics=[{code:'M2'},{code:'M1'},{code:'M6'},{code:'M5'},{code:'M3'},{code:'M4'}];
+            const topicScore=(r,code)=>{
+                if(!r)return null;
+                const b=r.topicBreakdown||(typeof computeTopicBreakdownFromRecord==='function'?computeTopicBreakdownFromRecord(r):null);
+                const t=b&&b[code]; return t&&Number(t.total)>0?Number(t.score):null;
+            };
+            const printComparativeSection=(clsTitle,classesList,isFirstPage=false)=>{
+                if(!isFirstPage)doc.addPage();
+                doc.setFillColor(15,23,42);doc.rect(0,0,297,31,'F');
+                doc.setFillColor(99,102,241);doc.rect(0,31,297,2,'F');
+                doc.setTextColor(129,140,248);doc.setFont('helvetica','bold');doc.setFontSize(12);
+                doc.text('SMAN 4 PADANG - REKAP PENILAIAN HARIAN DAN TRYOUT INFORMATIKA',14,12);
+                doc.setTextColor(226,232,240);doc.setFont('helvetica','normal');doc.setFontSize(8);
+                doc.text('PH = kuis yang ditugaskan | TO = enam materi tryout | KKM 80 | "-" = belum ujian/tidak diujikan',14,19);
+                doc.text(toPdfSafeText(`Guru: MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd. | Kelas: ${clsTitle} | Dicetak: ${nowStr}`),14,25);
+                const body=[];let no=1,total=0,phFull=0,toFull=0;
+                classesList.forEach(c=>{
+                    const roster=(typeof STUDENT_ROSTER!=='undefined'&&STUDENT_ROSTER[c])?STUDENT_ROSTER[c]:[];
+                    roster.forEach(name=>{
+                        total++;
+                        const ps=ph.map(m=>{const r=findBestForStudentMod(c,name,m.id);return r&&Number.isFinite(Number(r.score))?Number(r.score):null;});
+                        const tr=findBestForStudentMod(c,name,'modul_tryout_terpadu');
+                        const ts=topics.map(t=>topicScore(tr,t.code));
+                        const pv=ps.filter(x=>x!==null),tv=ts.filter(x=>x!==null);
+                        if(pv.length===4)phFull++;if(tv.length===6)toFull++;
+                        const pa=pv.length?(pv.reduce((a,b)=>a+b,0)/pv.length).toFixed(1):'-';
+                        const ta=tv.length?(tv.reduce((a,b)=>a+b,0)/tv.length).toFixed(1):'-';
+                        body.push([no++,toPdfSafeText(name),toPdfSafeText(c),...ps.map(x=>x===null?'-':String(x)),pa,...ts.map(x=>x===null?'-':String(x)),ta,`${pv.length}/4`,`${tv.length}/6`]);
                     });
                 });
-
-                const overallAvg = completedCount > 0 ? (scoreSum / completedCount).toFixed(1) : '0';
-                const tuntasPct = totalStudents > 0 ? Math.round((doneAllCount / totalStudents) * 100) : 0;
-
-                doc.setFillColor(248, 250, 252);
-                doc.setDrawColor(203, 213, 225);
-                doc.roundedRect(14, 38, 182, 20, 2, 2, 'FD');
-
-                doc.setFontSize(8.5);
-                doc.setTextColor(30, 41, 59);
-                doc.setFont('helvetica', 'bold');
-                doc.text(`Total Terdaftar: ${totalStudents} Siswa`, 20, 45);
-                doc.text(`Lengkap 5 Modul: ${doneAllCount} (${tuntasPct}%)`, 74, 45);
-                doc.text(`Rata-Rata Nilai: ${overallAvg}`, 136, 45);
-                doc.text(`Sebagian Modul: ${partialCount} Siswa   |   Belum Sama Sekali: ${noneCount} Siswa`, 20, 52);
-
+                doc.setFillColor(248,250,252);doc.setDrawColor(203,213,225);doc.roundedRect(14,36,269,14,2,2,'FD');
+                doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(30,41,59);
+                doc.text(`Siswa terdaftar: ${total}`,19,45);doc.text(`PH lengkap: ${phFull}`,85,45);doc.text(`TO lengkap: ${toFull}`,150,45);
                 doc.autoTable({
-                    startY: 62,
-                    head: [['No', 'Nama Siswa', 'Kelas', 'PH1', 'PH2', 'PH3', 'PH4', 'TO', 'Rata', 'Ketuntasan']],
-                    body: tableBody.length > 0 ? tableBody : [['-', '(Belum ada siswa terdaftar)', '-', '-', '-', '-', '-', '-', '-', '-']],
-                    theme: 'grid',
-                    headStyles: {
-                        fillColor: [15, 23, 42],
-                        textColor: [255, 255, 255],
-                        fontStyle: 'bold',
-                        fontSize: 7.5,
-                        halign: 'center'
-                    },
-                    bodyStyles: { fontSize: 7, textColor: [30, 41, 59], cellPadding: 1.8, overflow: 'linebreak' },
-                    alternateRowStyles: { fillColor: [248, 250, 252] },
-                    columnStyles: {
-                        0: { cellWidth: 8, halign: 'center' },
-                        1: { cellWidth: 42 },
-                        2: { cellWidth: 14, halign: 'center' },
-                        3: { cellWidth: 14, halign: 'center' },
-                        4: { cellWidth: 14, halign: 'center' },
-                        5: { cellWidth: 14, halign: 'center' },
-                        6: { cellWidth: 14, halign: 'center' },
-                        7: { cellWidth: 14, halign: 'center' },
-                        8: { cellWidth: 14, halign: 'center', fontStyle: 'bold' },
-                        9: { cellWidth: 34, halign: 'center', fontStyle: 'bold' }
-                    },
-                    didParseCell: (data) => {
-                        if (data.section === 'body' && data.column.index === 9) {
-                            const txt = String(data.cell.raw || '');
-                            if (txt.includes('LULUS') || txt.includes('TUNTAS')) data.cell.styles.textColor = [16, 185, 129];
-                            else if (txt.includes('REMEDIAL')) data.cell.styles.textColor = [244, 63, 94];
-                        }
-                    },
-                    margin: { left: 14, right: 14, bottom: 22 }
+                    startY:55,
+                    head:[['No','Nama Siswa','Kelas','PH1 Fakta','PH2 Jaringan','PH3 Profesi/HKI','PH4 Etika','Rata PH','TO M1 Browser','TO M2 Fakta','TO M3 Office','TO M4 Jaringan','TO M5 Digital/HKI','TO M6 Etika','Rata TO','PH Isi','TO Isi']],
+                    body:body.length?body:[['-','(Belum ada siswa terdaftar)','-','-','-','-','-','-','-','-','-','-','-','-','-','-','-']],
+                    theme:'grid',
+                    headStyles:{fillColor:[15,23,42],textColor:[255,255,255],fontStyle:'bold',fontSize:6,halign:'center'},
+                    bodyStyles:{fontSize:6,textColor:[30,41,59],cellPadding:1.2,overflow:'linebreak'},
+                    alternateRowStyles:{fillColor:[248,250,252]},
+                    columnStyles:{0:{cellWidth:7,halign:'center'},1:{cellWidth:34},2:{cellWidth:12,halign:'center'},3:{cellWidth:12,halign:'center'},4:{cellWidth:12,halign:'center'},5:{cellWidth:15,halign:'center'},6:{cellWidth:12,halign:'center'},7:{cellWidth:12,halign:'center',fontStyle:'bold'},8:{cellWidth:14,halign:'center'},9:{cellWidth:13,halign:'center'},10:{cellWidth:12,halign:'center'},11:{cellWidth:13,halign:'center'},12:{cellWidth:15,halign:'center'},13:{cellWidth:13,halign:'center'},14:{cellWidth:12,halign:'center',fontStyle:'bold'},15:{cellWidth:10,halign:'center'},16:{cellWidth:10,halign:'center'}},
+                    margin:{left:14,right:14,bottom:22}
                 });
-
-                const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY + 12 : 240;
-                renderPdfSignatureBlock(doc, finalY);
+                renderPdfSignatureBlock(doc,doc.lastAutoTable?doc.lastAutoTable.finalY+10:180);
             };
-
-            if (filterClass === 'all') {
-                printComparativeSection('Semua Siswa Terdaftar (X E 1 s/d X E 6)', targetClasses, true);
-                targetClasses.forEach(c => {
-                    printComparativeSection(`Kelas ${c}`, [c], false);
-                });
-            } else {
-                printComparativeSection(`Kelas ${filterClass}`, [filterClass], true);
-            }
-
+            if(filterClass==='all'){printComparativeSection('Semua Siswa Terdaftar (X E 1 s/d X E 6)',targetClasses,true);targetClasses.forEach(c=>printComparativeSection(`Kelas ${c}`,[c],false));}
+            else printComparativeSection(`Kelas ${filterClass}`,[filterClass],true);
         } else {
             // PDF: MODE MODUL TUNGGAL (SEMUA 5 MODUL DIDUKUNG PENUH)
             const activeModId = filterModule;
