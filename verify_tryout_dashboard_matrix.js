@@ -95,7 +95,15 @@ console.log('  ✅ PASS: 2. Preservasi topicBreakdown pada snapshotAttempt & mer
 
     // E. Ekspor Excel Tryout dengan kolom M1..M6
     assert(code.includes('generateTryoutSheet'), `${filePath}: exportRecordsToExcel harus memiliki generateTryoutSheet`);
-    assert(code.includes("'M1 (Fakta)'") && code.includes("'M6 (Word/Excel)'"), `${filePath}: Sheet Tryout harus menyertakan kolom terpisah M1 s.d M6`);
+    assert(
+        code.includes("'TO M1 (Search Engine & Web Browser)'") &&
+        code.includes("'TO M2 (Ekosistem Periksa Fakta)'") &&
+        code.includes("'TO M3 (Microsoft Office)'") &&
+        code.includes("'TO M4 (Jaringan Komputer)'") &&
+        code.includes("'TO M5 (Teknologi Digital, Profesi & HKI)'") &&
+        code.includes("'TO M6 (Etika, Keamanan & Privasi Digital)'"),
+        `${filePath}: Sheet Tryout harus menyertakan enam kolom materi sesuai pemetaan terbaru`
+    );
 
     // F. Modal Detail Siswa mendukung filter topik M1..M6
     assert(code.includes("filterStudentDetail('"), `${filePath}: Modal kartu topik harus interaktif untuk memfilter soal materi`);
