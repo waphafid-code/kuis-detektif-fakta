@@ -1373,13 +1373,63 @@ window.getRemedialMeta = getRemedialMeta;
 // 🔁 KONTROL ON/OFF MODE REMEDIAL
 const REMEDIAL_SETTING_KEY = 'quizmaster_remedial_enabled';
 
-function loadRemedialSetting() {
+// Nilai mentah saklar Remedial (tanpa pengaruh Mode Susulan) - dipakai untuk menampilkan pilihan di dasbor guru
+function loadRemedialSettingRaw() {
     try {
         const v = localStorage.getItem(REMEDIAL_SETTING_KEY);
         if (v === 'enabled' || v === 'true') return true;
         if (v === 'disabled' || v === 'false') return false;
     } catch (e) { }
     return false; // Default: Terkunci selama ujian, hanya aktif jika dibuka oleh Guru
+}
+window.loadRemedialSettingRaw = loadRemedialSettingRaw;
+
+// 🕒 MODE SUSULAN: dibuka guru untuk siswa yang belum mengerjakan / belum remedial.
+// Selama aktif, remedial otomatis terbuka dan SEMUA nilai susulan dipatok maksimal 80 (SUSULAN_MAX_SCORE).
+const SUSULAN_SETTING_KEY = 'quizmaster_susulan_mode';
+const SUSULAN_MAX_SCORE = 80;
+window.SUSULAN_MAX_SCORE = SUSULAN_MAX_SCORE;
+
+function loadSusulanSetting() {
+    try {
+        const v = localStorage.getItem(SUSULAN_SETTING_KEY);
+        return v === 'enabled' || v === 'true';
+    } catch (e) { }
+    return false;
+}
+window.loadSusulanSetting = loadSusulanSetting;
+
+function saveSusulanSetting() {
+    const sel = document.getElementById('setting-susulan-toggle');
+    if (!sel) return;
+    const val = sel.value;
+    try { localStorage.setItem(SUSULAN_SETTING_KEY, val); } catch (e) { }
+    const msg = document.getElementById('susulan-toggle-saved-msg');
+    if (msg) {
+        msg.style.display = 'inline';
+        setTimeout(() => { if (msg) msg.style.display = 'none'; }, 2500);
+    }
+    if (typeof sfxCorrect === 'function') sfxCorrect();
+    showToast(val === 'enabled'
+        ? 'Mode Susulan: DIAKTIFKAN 🟢 (belum mengerjakan & belum remedial boleh masuk, nilai maksimal 80)'
+        : 'Mode Susulan: DINONAKTIFKAN 🔴',
+        val === 'enabled' ? '✅' : 'ℹ️'
+    );
+    if (typeof saveCloudSharedState === 'function') {
+        saveCloudSharedState({ susulanEnabled: val === 'enabled' });
+    }
+}
+window.saveSusulanSetting = saveSusulanSetting;
+
+function initSusulanSettingUi() {
+    const sel = document.getElementById('setting-susulan-toggle');
+    if (sel) sel.value = loadSusulanSetting() ? 'enabled' : 'disabled';
+}
+window.initSusulanSettingUi = initSusulanSettingUi;
+
+// Remedial dianggap terbuka bila saklar Remedial aktif ATAU Mode Susulan aktif
+function loadRemedialSetting() {
+    return loadRemedialSettingRaw() || loadSusulanSetting();
 }
 window.loadRemedialSetting = loadRemedialSetting;
 
@@ -1410,8 +1460,9 @@ window.saveRemedialSetting = saveRemedialSetting;
 function initRemedialSettingUi() {
     const sel = document.getElementById('setting-remedial-toggle');
     if (sel) {
-        sel.value = loadRemedialSetting() ? 'enabled' : 'disabled';
+        sel.value = loadRemedialSettingRaw() ? 'enabled' : 'disabled';
     }
+    initSusulanSettingUi();
 }
 window.initRemedialSettingUi = initRemedialSettingUi;
 
@@ -2499,6 +2550,15 @@ function checkClassAccess(cls, moduleId) {
             allowed: true,
             isManualOpen: true,
             reason: 'Kuis terbuka bebas 24 jam untuk pengujian Kelas Demo'
+        };
+    }
+
+    // 🕒 MODE SUSULAN: guru sengaja membuka kuis untuk siswa yang tertinggal (nilai dipatok maks 80 saat submit)
+    if (typeof loadSusulanSetting === 'function' && loadSusulanSetting()) {
+        return {
+            allowed: true,
+            isManualOpen: true,
+            reason: 'Mode Susulan aktif: kuis dibuka untuk siswa yang belum mengerjakan (nilai maksimal 80)'
         };
     }
 

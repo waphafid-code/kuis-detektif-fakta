@@ -920,6 +920,8 @@ async function saveRecord(record) {
                 moduleTitle: compactRecord.moduleTitle,
                 proofId: proofCode,
                 isRemedial: !!record.isRemedial,
+                isSusulan: !!record.isSusulan,
+                rawScoreBeforeCap: record.rawScoreBeforeCap ?? null,
                 originalScore: record.isRemedial ? (record.originalScore ?? null) : null,
                 remedialScore: record.isRemedial ? (record.remedialScore ?? null) : null,
                 topicBreakdown: compactRecord.topicBreakdown || null,
@@ -1338,6 +1340,13 @@ function applyCloudSharedStateToLocal(state) {
             localStorage.setItem('quizmaster_remedial_enabled', state.remedialEnabled ? 'enabled' : 'disabled');
             const remSel = document.getElementById('setting-remedial-toggle');
             if (remSel) remSel.value = state.remedialEnabled ? 'enabled' : 'disabled';
+        }
+
+        // 1a. Sinkronisasi Mode Susulan (nilai maks 80)
+        if (state.susulanEnabled !== undefined) {
+            localStorage.setItem('quizmaster_susulan_mode', state.susulanEnabled ? 'enabled' : 'disabled');
+            const susSel = document.getElementById('setting-susulan-toggle');
+            if (susSel) susSel.value = state.susulanEnabled ? 'enabled' : 'disabled';
         }
 
         // 1b. Sinkronisasi Kunci Layar Penuh (Fullscreen Lockdown)
