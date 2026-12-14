@@ -5852,9 +5852,21 @@ function exportExcel() {
 
     if (filterModule === 'all') {
         // Rekap PH sesuai kuis yang benar-benar ditugaskan + enam materi TO.
-        const ph=[{id:'modul_detektif_fakta',label:'PH - Ekosistem Periksa Fakta'},{id:'modul_jaringan_keamanan',label:'PH - Jaringan Komputer'},{id:'modul_hki_profesi_budaya',label:'PH - Teknologi Digital, Profesi & HKI'},{id:'modul_etika_privasi_keamanan',label:'PH - Etika, Keamanan & Privasi Digital'}];
-        const topics=[{code:'M2',label:'TO M1 - Search Engine & Web Browser'},{code:'M1',label:'TO M2 - Ekosistem Periksa Fakta'},{code:'M6',label:'TO M3 - Microsoft Office'},{code:'M5',label:'TO M4 - Jaringan Komputer'},{code:'M3',label:'TO M5 - Teknologi Digital, Profesi Informatika & HKI'},{code:'M4',label:'TO M6 - Etika, Keamanan & Privasi Digital'}];
-        const best=(c,n,id)=>{
+        const ph = [
+            {id:'modul_detektif_fakta',label:'PH - Ekosistem Periksa Fakta'},
+            {id:'modul_jaringan_keamanan',label:'PH - Jaringan Komputer'},
+            {id:'modul_hki_profesi_budaya',label:'PH - Teknologi Digital, Profesi & HKI'},
+            {id:'modul_etika_privasi_keamanan',label:'PH - Etika, Keamanan & Privasi Digital'}
+        ];
+        const topics = [
+            {code:'M2',label:'TO M1 - Search Engine & Web Browser'},
+            {code:'M1',label:'TO M2 - Ekosistem Periksa Fakta'},
+            {code:'M6',label:'TO M3 - Microsoft Office'},
+            {code:'M5',label:'TO M4 - Jaringan Komputer'},
+            {code:'M3',label:'TO M5 - Teknologi Digital, Profesi Informatika & HKI'},
+            {code:'M4',label:'TO M6 - Etika, Keamanan & Privasi Digital'}
+        ];
+        const best = (c,n,id) => {
             const found=allRecords.filter(r=>{
                 const mod=typeof normalizeModuleId==='function'?normalizeModuleId(r.moduleId,r.id,r.date):(r.moduleId||modFaktaId);
                 const nm=typeof isNameEquivalent==='function'?isNameEquivalent(r.name,n):(r.name||'').trim().toLowerCase()===n.trim().toLowerCase();
@@ -5864,21 +5876,43 @@ function exportExcel() {
             return found.length?pickBestRecord(found):null;
         };
         const topicScore=(r,code)=>{
-            if(!r)return null;const b=r.topicBreakdown||(typeof computeTopicBreakdownFromRecord==='function'?computeTopicBreakdownFromRecord(r):null);
-            const t=b&&b[code];return t&&Number(t.total)>0?Number(t.score):null;
+            if(!r)return null;
+            const b=r.topicBreakdown||(typeof computeTopicBreakdownFromRecord==='function'?computeTopicBreakdownFromRecord(r):null);
+            const t=b&&b[code];
+            return t&&Number(t.total)>0?Number(t.score):null;
         };
         const build=(title,classes)=>{
-            const rows=[['SMAN 4 PADANG - REKAP NILAI PENILAIAN HARIAN DAN TRYOUT INFORMATIKA'],['PH hanya memuat kuis yang ditugaskan. Nilai "-" berarti belum ujian/tidak diujikan, bukan nilai 0.'],[`Kelas: ${title} | KKM: 80 | Guru: MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.`],[`Waktu Unduh: ${new Date().toLocaleString('id-ID')}`],[],['No','Nama Siswa','Kelas',...ph.map(x=>x.label),'Rata-rata PH',...topics.map(x=>x.label),'Rata-rata TO','PH Terisi','TO Terisi']];
-            let no=1;classes.forEach(c=>{const roster=(typeof STUDENT_ROSTER!=='undefined'&&STUDENT_ROSTER[c])?STUDENT_ROSTER[c]:[];roster.forEach(n=>{
-                const ps=ph.map(x=>{const r=best(c,n,x.id);return r&&Number.isFinite(Number(r.score))?Number(r.score):null;});
-                const tr=best(c,n,'modul_tryout_terpadu');const ts=topics.map(x=>topicScore(tr,x.code));const pv=ps.filter(x=>x!==null),tv=ts.filter(x=>x!==null);
-                const pa=pv.length?Number((pv.reduce((a,b)=>a+b,0)/pv.length).toFixed(1)):'-';const ta=tv.length?Number((tv.reduce((a,b)=>a+b,0)/tv.length).toFixed(1)):'-';
-                rows.push([no++,sanitizeSpreadsheetValue(n),sanitizeSpreadsheetValue(c),...ps.map(x=>x===null?'-':x),pa,...ts.map(x=>x===null?'-':x),ta,`${pv.length}/${ph.length}`,`${tv.length}/${topics.length}`]);
-            });});return rows;
+            const rows=[
+                ['SMAN 4 PADANG - REKAP NILAI PENILAIAN HARIAN DAN TRYOUT INFORMATIKA'],
+                ['PH hanya memuat kuis yang ditugaskan. Nilai "-" berarti belum ujian/tidak diujikan, bukan nilai 0.'],
+                [`Kelas: ${title} | KKM: 80 | Guru: MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd.`],
+                [`Waktu Unduh: ${new Date().toLocaleString('id-ID')}`],[],
+                ['No','Nama Siswa','Kelas',...ph.map(x=>x.label),'Rata-rata PH',...topics.map(x=>x.label),'Rata-rata TO','PH Terisi','TO Terisi']
+            ];
+            let no=1;
+            classes.forEach(c=>{
+                const roster=(typeof STUDENT_ROSTER!=='undefined'&&STUDENT_ROSTER[c])?STUDENT_ROSTER[c]:[];
+                roster.forEach(n=>{
+                    const ps=ph.map(x=>{const r=best(c,n,x.id);return r&&Number.isFinite(Number(r.score))?Number(r.score):null;});
+                    const tr=best(c,n,'modul_tryout_terpadu');
+                    const ts=topics.map(x=>topicScore(tr,x.code));
+                    const pv=ps.filter(x=>x!==null),tv=ts.filter(x=>x!==null);
+                    const pa=pv.length?Number((pv.reduce((a,b)=>a+b,0)/pv.length).toFixed(1)):'-';
+                    const ta=tv.length?Number((tv.reduce((a,b)=>a+b,0)/tv.length).toFixed(1)):'-';
+                    rows.push([no++,sanitizeSpreadsheetValue(n),sanitizeSpreadsheetValue(c),
+                        ...ps.map(x=>x===null?'-':x),pa,...ts.map(x=>x===null?'-':x),ta,`${pv.length}/${ph.length}`,`${tv.length}/${topics.length}`]);
+                });
+            });
+            return rows;
         };
         const widths=[{wch:6},{wch:30},{wch:10},{wch:22},{wch:18},{wch:22},{wch:22},{wch:14},{wch:25},{wch:23},{wch:18},{wch:18},{wch:30},{wch:28},{wch:14},{wch:12},{wch:12}];
-        const add=(title,classes)=>{const ws=XLSX.utils.aoa_to_sheet(build(title,classes));ws['!cols']=widths;ws['!freeze']={xSplit:3,ySplit:5};XLSX.utils.book_append_sheet(wb,ws,title.startsWith('Semua')?'Semua Siswa':title.replace('Kelas ',''));};
-        if(filterClass==='all'){add('Semua Kelas (X E 1 s/d X E 6)',targetClasses);targetClasses.forEach(c=>add(`Kelas ${c}`,[c]));}else add(`Kelas ${filterClass}`,[filterClass]);
+        const add=(title,classes)=>{
+            const ws=XLSX.utils.aoa_to_sheet(build(title,classes));
+            ws['!cols']=widths; ws['!freeze']={xSplit:3,ySplit:5};
+            XLSX.utils.book_append_sheet(wb,ws,title.startsWith('Semua')?'Semua Siswa':title.replace('Kelas ',''));
+        };
+        if(filterClass==='all'){add('Semua Kelas (X E 1 s/d X E 6)',targetClasses);targetClasses.forEach(c=>add(`Kelas ${c}`,[c]));}
+        else add(`Kelas ${filterClass}`,[filterClass]);
     } else {
         // ──── MODE MODUL TUNGGAL (SEMUA MODUL DIDUKUNG DINAMIS) ────
         const activeModId = filterModule;
@@ -6105,26 +6139,55 @@ function exportTeacherPDF() {
         };
 
         if (filterModule === 'all') {
-            const ph=[{id:'modul_detektif_fakta'},{id:'modul_jaringan_keamanan'},{id:'modul_hki_profesi_budaya'},{id:'modul_etika_privasi_keamanan'}],topics=[{code:'M2'},{code:'M1'},{code:'M6'},{code:'M5'},{code:'M3'},{code:'M4'}];
-            const topicScore=(r,code)=>{if(!r)return null;const b=r.topicBreakdown||(typeof computeTopicBreakdownFromRecord==='function'?computeTopicBreakdownFromRecord(r):null);const t=b&&b[code];return t&&Number(t.total)>0?Number(t.score):null;};
+            const ph=[{id:'modul_detektif_fakta'},{id:'modul_jaringan_keamanan'},{id:'modul_hki_profesi_budaya'},{id:'modul_etika_privasi_keamanan'}];
+            const topics=[{code:'M2'},{code:'M1'},{code:'M6'},{code:'M5'},{code:'M3'},{code:'M4'}];
+            const topicScore=(r,code)=>{
+                if(!r)return null;
+                const b=r.topicBreakdown||(typeof computeTopicBreakdownFromRecord==='function'?computeTopicBreakdownFromRecord(r):null);
+                const t=b&&b[code]; return t&&Number(t.total)>0?Number(t.score):null;
+            };
             const printComparativeSection=(clsTitle,classesList,isFirstPage=false)=>{
-                if(!isFirstPage)doc.addPage();doc.setFillColor(15,23,42);doc.rect(0,0,297,31,'F');doc.setFillColor(99,102,241);doc.rect(0,31,297,2,'F');
-                doc.setTextColor(129,140,248);doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('SMAN 4 PADANG - REKAP PENILAIAN HARIAN DAN TRYOUT INFORMATIKA',14,12);
-                doc.setTextColor(226,232,240);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text('PH = kuis yang ditugaskan | TO = enam materi tryout | KKM 80 | "-" = belum ujian/tidak diujikan',14,19);
+                if(!isFirstPage)doc.addPage();
+                doc.setFillColor(15,23,42);doc.rect(0,0,297,31,'F');
+                doc.setFillColor(99,102,241);doc.rect(0,31,297,2,'F');
+                doc.setTextColor(129,140,248);doc.setFont('helvetica','bold');doc.setFontSize(12);
+                doc.text('SMAN 4 PADANG - REKAP PENILAIAN HARIAN DAN TRYOUT INFORMATIKA',14,12);
+                doc.setTextColor(226,232,240);doc.setFont('helvetica','normal');doc.setFontSize(8);
+                doc.text('PH = kuis yang ditugaskan | TO = enam materi tryout | KKM 80 | "-" = belum ujian/tidak diujikan',14,19);
                 doc.text(toPdfSafeText(`Guru: MUHAMMAD HAFIDH PUTRA ROSHADI, S.Pd. | Kelas: ${clsTitle} | Dicetak: ${nowStr}`),14,25);
                 const body=[];let no=1,total=0,phFull=0,toFull=0;
-                classesList.forEach(c=>{const roster=(typeof STUDENT_ROSTER!=='undefined'&&STUDENT_ROSTER[c])?STUDENT_ROSTER[c]:[];roster.forEach(name=>{
-                    total++;const ps=ph.map(m=>{const r=findBestForStudentMod(c,name,m.id);return r&&Number.isFinite(Number(r.score))?Number(r.score):null;});
-                    const tr=findBestForStudentMod(c,name,'modul_tryout_terpadu'),ts=topics.map(t=>topicScore(tr,t.code)),pv=ps.filter(x=>x!==null),tv=ts.filter(x=>x!==null);
-                    if(pv.length===4)phFull++;if(tv.length===6)toFull++;const pa=pv.length?(pv.reduce((a,b)=>a+b,0)/pv.length).toFixed(1):'-',ta=tv.length?(tv.reduce((a,b)=>a+b,0)/tv.length).toFixed(1):'-';
-                    body.push([no++,toPdfSafeText(name),toPdfSafeText(c),...ps.map(x=>x===null?'-':String(x)),pa,...ts.map(x=>x===null?'-':String(x)),ta,`${pv.length}/4`,`${tv.length}/6`]);
-                });});
-                doc.setFillColor(248,250,252);doc.setDrawColor(203,213,225);doc.roundedRect(14,36,269,14,2,2,'FD');doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(30,41,59);
+                classesList.forEach(c=>{
+                    const roster=(typeof STUDENT_ROSTER!=='undefined'&&STUDENT_ROSTER[c])?STUDENT_ROSTER[c]:[];
+                    roster.forEach(name=>{
+                        total++;
+                        const ps=ph.map(m=>{const r=findBestForStudentMod(c,name,m.id);return r&&Number.isFinite(Number(r.score))?Number(r.score):null;});
+                        const tr=findBestForStudentMod(c,name,'modul_tryout_terpadu');
+                        const ts=topics.map(t=>topicScore(tr,t.code));
+                        const pv=ps.filter(x=>x!==null),tv=ts.filter(x=>x!==null);
+                        if(pv.length===4)phFull++;if(tv.length===6)toFull++;
+                        const pa=pv.length?(pv.reduce((a,b)=>a+b,0)/pv.length).toFixed(1):'-';
+                        const ta=tv.length?(tv.reduce((a,b)=>a+b,0)/tv.length).toFixed(1):'-';
+                        body.push([no++,toPdfSafeText(name),toPdfSafeText(c),...ps.map(x=>x===null?'-':String(x)),pa,...ts.map(x=>x===null?'-':String(x)),ta,`${pv.length}/4`,`${tv.length}/6`]);
+                    });
+                });
+                doc.setFillColor(248,250,252);doc.setDrawColor(203,213,225);doc.roundedRect(14,36,269,14,2,2,'FD');
+                doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(30,41,59);
                 doc.text(`Siswa terdaftar: ${total}`,19,45);doc.text(`PH lengkap: ${phFull}`,85,45);doc.text(`TO lengkap: ${toFull}`,150,45);
-                doc.autoTable({startY:55,head:[['No','Nama Siswa','Kelas','PH1 Fakta','PH2 Jaringan','PH3 Profesi/HKI','PH4 Etika','Rata PH','TO M1 Browser','TO M2 Fakta','TO M3 Office','TO M4 Jaringan','TO M5 Digital/HKI','TO M6 Etika','Rata TO','PH Isi','TO Isi']],body:body.length?body:[['-','(Belum ada siswa terdaftar)','-','-','-','-','-','-','-','-','-','-','-','-','-','-','-']],theme:'grid',headStyles:{fillColor:[15,23,42],textColor:[255,255,255],fontStyle:'bold',fontSize:6,halign:'center'},bodyStyles:{fontSize:6,textColor:[30,41,59],cellPadding:1.2,overflow:'linebreak'},alternateRowStyles:{fillColor:[248,250,252]},columnStyles:{0:{cellWidth:7,halign:'center'},1:{cellWidth:34},2:{cellWidth:12,halign:'center'},3:{cellWidth:12,halign:'center'},4:{cellWidth:12,halign:'center'},5:{cellWidth:15,halign:'center'},6:{cellWidth:12,halign:'center'},7:{cellWidth:12,halign:'center',fontStyle:'bold'},8:{cellWidth:14,halign:'center'},9:{cellWidth:13,halign:'center'},10:{cellWidth:12,halign:'center'},11:{cellWidth:13,halign:'center'},12:{cellWidth:15,halign:'center'},13:{cellWidth:13,halign:'center'},14:{cellWidth:12,halign:'center',fontStyle:'bold'},15:{cellWidth:10,halign:'center'},16:{cellWidth:10,halign:'center'}},margin:{left:14,right:14,bottom:22}});
+                doc.autoTable({
+                    startY:55,
+                    head:[['No','Nama Siswa','Kelas','PH1 Fakta','PH2 Jaringan','PH3 Profesi/HKI','PH4 Etika','Rata PH','TO M1 Browser','TO M2 Fakta','TO M3 Office','TO M4 Jaringan','TO M5 Digital/HKI','TO M6 Etika','Rata TO','PH Isi','TO Isi']],
+                    body:body.length?body:[['-','(Belum ada siswa terdaftar)','-','-','-','-','-','-','-','-','-','-','-','-','-','-','-']],
+                    theme:'grid',
+                    headStyles:{fillColor:[15,23,42],textColor:[255,255,255],fontStyle:'bold',fontSize:6,halign:'center'},
+                    bodyStyles:{fontSize:6,textColor:[30,41,59],cellPadding:1.2,overflow:'linebreak'},
+                    alternateRowStyles:{fillColor:[248,250,252]},
+                    columnStyles:{0:{cellWidth:7,halign:'center'},1:{cellWidth:34},2:{cellWidth:12,halign:'center'},3:{cellWidth:12,halign:'center'},4:{cellWidth:12,halign:'center'},5:{cellWidth:15,halign:'center'},6:{cellWidth:12,halign:'center'},7:{cellWidth:12,halign:'center',fontStyle:'bold'},8:{cellWidth:14,halign:'center'},9:{cellWidth:13,halign:'center'},10:{cellWidth:12,halign:'center'},11:{cellWidth:13,halign:'center'},12:{cellWidth:15,halign:'center'},13:{cellWidth:13,halign:'center'},14:{cellWidth:12,halign:'center',fontStyle:'bold'},15:{cellWidth:10,halign:'center'},16:{cellWidth:10,halign:'center'}},
+                    margin:{left:14,right:14,bottom:22}
+                });
                 renderPdfSignatureBlock(doc,doc.lastAutoTable?doc.lastAutoTable.finalY+10:180);
             };
-            if(filterClass==='all'){printComparativeSection('Semua Siswa Terdaftar (X E 1 s/d X E 6)',targetClasses,true);targetClasses.forEach(c=>printComparativeSection(`Kelas ${c}`,[c],false));}else printComparativeSection(`Kelas ${filterClass}`,[filterClass],true);
+            if(filterClass==='all'){printComparativeSection('Semua Siswa Terdaftar (X E 1 s/d X E 6)',targetClasses,true);targetClasses.forEach(c=>printComparativeSection(`Kelas ${c}`,[c],false));}
+            else printComparativeSection(`Kelas ${filterClass}`,[filterClass],true);
         } else {
             // PDF: MODE MODUL TUNGGAL (SEMUA 5 MODUL DIDUKUNG PENUH)
             const activeModId = filterModule;
