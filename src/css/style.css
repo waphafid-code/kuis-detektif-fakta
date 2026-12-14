@@ -9966,3 +9966,13 @@ body.light-theme .exam-lock-review-pill {
     background: #e2e8f0;
     color: #1e293b;
 }
+
+/* === Modal Pengingat WhatsApp: pratinjau pesan selalu terbaca, tombol tidak terpotong (01/12/2026) === */
+#wa-reminder-modal .modal-box { min-width: 0; }
+#wa-reminder-modal textarea#wa-remind-preview-text { min-height: 240px; max-width: 100%; }
+#wa-reminder-modal .modal-actions { flex-wrap: wrap; }
+#wa-reminder-modal .modal-actions .btn { flex: 1 1 130px; min-height: 44px; }
+#wa-reminder-modal select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+@media (max-width: 520px) {
+    #wa-reminder-modal .modal-box { padding: 18px 14px !important; }
+}
