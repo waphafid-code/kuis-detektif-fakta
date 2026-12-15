@@ -2611,6 +2611,13 @@
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <label for="diag-material-select"
+                                style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">Materi:</label>
+                            <select id="diag-material-select" class="form-select-modern"
+                                onchange="onDiagnosticMaterialChange(this.value)"
+                                style="min-width: 250px; padding: 6px 14px; font-size: 0.85rem;">
+                                <option value="all">🌐 Semua Materi</option>
+                            </select>
                             <label for="diag-class-select"
                                 style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">Filter
                                 Kelas:</label>
@@ -3132,7 +3139,7 @@
     <script src="js/dashboard.js?v=20261201-v3099-rekap-nilai"></script>
     <script src="js/export_reports.js?v=20261201-v3099-rekap-nilai"></script>
     <script src="js/ai_studio.js?v=20261201-v3099-rekap-nilai"></script>
-    <script src="js/diagnostics.js?v=20261201-v3099-rekap-nilai"></script>
+    <script src="js/diagnostics.js?v=20261215-multi-materi-v1"></script>
     <script src="js/learning_hub.js?v=20261201-v3099-rekap-nilai"></script>
     <script src="js/mini_games.js?v=20261201-v3099-rekap-nilai"></script>
     <script src="js/teacher_chatbot.js?v=20261201-v3099-rekap-nilai"></script>
