@@ -1,18 +1,15 @@
 /**
- * ============================================================
- * 🩺 DIAGNOSTICS & MISCONCEPTION HEATMAP MODULE (DASBOR GURU)
- * ============================================================
- * Modul analitik diagnostik pembelajaran untuk menganalisis:
- * - Failure Rate & Daya Serap per Butir Soal (Q1 - Q20)
- * - Pemetaan Miskonsepsi Siswa berdasarkan 155 data riil kelas X E 1 - X E 6
- * - Rekomendasi Tindak Lanjut & Rencana Aksi Remedial Klasikal Guru
- * 
- * Pengembang: QuizMaster EdTech Engine
- * Guru Pembina: Bpk. Muhammad Hafidh Putra Roshadi, S.Pd.
- * ============================================================
+ * DIAGNOSTICS & MISCONCEPTION HEATMAP (DASBOR GURU)
+ * Cakupan: Semua Materi, PH1-PH4 per materi, Tryout keseluruhan, sub-materi TO M1-M6.
+ * Aturan hitung (sama untuk dasbor, chatbot guru, analitik butir):
+ * - Satu rekaman per siswa per modul: PH = nilai terbaik (seri: terbaru),
+ *   TO = percobaan sah terakhir (konsisten rekap_nilai.js).
+ * - Akun KELAS DEMO tidak masuk agregat resmi (hanya tampil bila filter kelas = KELAS DEMO).
+ * - Rekaman isCheated dan rekaman subset remedial (total != jumlah soal bank)
+ *   tidak masuk penyebut butir karena pemetaan butirnya tidak utuh.
+ * - Penyebut tiap butir = siswa unik yang rekaman terpilihnya menghadapi butir itu,
+ *   bukan total attempt (bukan 381/1051/1055) dan bukan 216 terdaftar.
  */
-
-// 🏷️ PEMETAAN TOPIK & MISKONSEPSI PEDAGOGIS 20 BUTIR SOAL UTAMA
 const QUESTION_PEDAGOGICAL_MAP = [
     {
         topic: "Konsep Ekosistem Cek Fakta",
@@ -136,465 +133,310 @@ const QUESTION_PEDAGOGICAL_MAP = [
     }
 ];
 
-// ============================================================
-// 📊 ENGINE ANALITIK DIAGNOSTIK
-// ============================================================
-
-/**
- * Menghitung statistik diagnostik lengkap berdasarkan data record
- * @param {string} selectedClass - 'all' atau nama kelas spesifik (e.g. 'X E 1')
- */
-function calculateDiagnosticStats(selectedClass = 'all') {
-    const allRecords = (typeof loadRecords === 'function') ? loadRecords() : (window.OFFICIAL_EXAM_RESULTS || []);
-    const questions = (typeof DEFAULT_BUILTIN_QUESTIONS !== 'undefined') ? DEFAULT_BUILTIN_QUESTIONS : [];
-
-    // Filter berdasarkan kelas
-    const filteredRecords = allRecords.filter(r => {
-        if (!r) return false;
-        if (!selectedClass || selectedClass === 'all') return true;
-        const c = String(r.class || '').trim().toUpperCase();
-        return c === String(selectedClass).trim().toUpperCase();
+const MISCONCEPTION_MODULES = [
+    { id: 'modul_detektif_fakta', scope: 'ph1', label: 'PH 1 · Ekosistem Periksa Fakta', bank: 'DEFAULT_BUILTIN_QUESTIONS' },
+    { id: 'modul_jaringan_keamanan', scope: 'ph2', label: 'PH 2 · Jaringan Komputer & Keamanan', bank: 'NETWORK_SECURITY_BUILTIN_QUESTIONS' },
+    { id: 'modul_hki_profesi_budaya', scope: 'ph3', label: 'PH 3 · HKI, Profesi & Budaya', bank: 'HKI_CULTURE_BUILTIN_QUESTIONS' },
+    { id: 'modul_etika_privasi_keamanan', scope: 'ph4', label: 'PH 4 · Etika, Privasi & Keamanan', bank: 'ETIKA_PRIVASI_BUILTIN_QUESTIONS' },
+    { id: 'modul_tryout_terpadu', scope: 'to', label: 'Tryout Terpadu (60 soal, M1-M6)', bank: 'TRYOUT_TERPADU_BUILTIN_QUESTIONS' }
+];
+const TO_SUBMATERI = {
+    M1: 'M1 Ekosistem Periksa Fakta', M2: 'M2 Web Browser & Search Engine',
+    M3: 'M3 Budaya, Profesi & HKI', M4: 'M4 Etika, Privasi & Keamanan',
+    M5: 'M5 Jaringan & Keamanan Siber', M6: 'M6 MS Office (Word/Excel)'
+};
+const MISCONCEPTION_SCOPES = [
+    { scope: 'all', label: 'Semua Materi (PH 1-4 + Tryout)' },
+    ...MISCONCEPTION_MODULES.map(m => ({ scope: m.scope, label: m.label })),
+    ...Object.keys(TO_SUBMATERI).map(c => ({ scope: 'to-' + c.toLowerCase(), label: 'Tryout · ' + TO_SUBMATERI[c] }))
+];
+function _diagBank(name) {
+    const g = (typeof window !== 'undefined') ? window : globalThis;
+    return Array.isArray(g[name]) ? g[name] : [];
+}
+function _diagModId(r) {
+    if (typeof normalizeModuleId === 'function') return normalizeModuleId(r.moduleId, r.id, r.date);
+    return r.moduleId || 'modul_detektif_fakta';
+}
+const _diagRosterCache = {};
+function _diagCanonName(cls, name) {
+    const norm = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+    const n = norm(name);
+    const g = (typeof window !== 'undefined') ? window : globalThis;
+    const roster = g.STUDENT_ROSTER || {};
+    const clsKey = Object.keys(roster).find(c => c.replace(/[^A-Z0-9]/gi, '').toUpperCase() ===
+        String(cls || '').replace(/[^A-Z0-9]/gi, '').toUpperCase());
+    if (!clsKey) return n;
+    if (!_diagRosterCache[clsKey]) _diagRosterCache[clsKey] = roster[clsKey].map(x => norm(x));
+    const list = _diagRosterCache[clsKey];
+    if (list.includes(n)) return n;
+    const flat = n.replace(/ /g, '');
+    const byFlat = list.find(x => x.replace(/ /g, '') === flat);
+    if (byFlat) return byFlat;
+    // Nama terpotong/singkatan: token rekaman adalah awalan token absen (atau sebaliknya), unik saja.
+    const toks = n.split(' ');
+    const cands = list.filter(x => {
+        const xt = x.split(' ');
+        return toks.length >= 2 && toks.every((t, i) => xt[i] && (xt[i].startsWith(t) || t.startsWith(xt[i])));
     });
-
-    const totalStudents = filteredRecords.length;
-    if (totalStudents === 0) {
-        return {
-            totalStudents: 0,
-            averageScore: 0,
-            passRate: 0,
-            criticalCount: 0,
-            warningCount: 0,
-            masteredCount: 0,
-            items: [],
-            topCritical: []
-        };
-    }
-
-    // Hitung rata-rata skor & ketuntasan
-    let totalScore = 0;
-    let passedCount = 0;
-    filteredRecords.forEach(r => {
-        const s = Number(r.score) || 0;
-        totalScore += s;
-        if (s >= 80) passedCount++;
+    return cands.length === 1 ? cands[0] : n;
+}
+function _diagKey(r) {
+    return String(r.class || '').replace(/[^A-Z0-9]/gi, '').toUpperCase() + '|' +
+        _diagCanonName(r.class, r.name);
+}
+function _diagPick(list, isTO) {
+    const valid = list.filter(r => !r.isCheated);
+    const src = valid.length ? valid : [];
+    if (!src.length) return null;
+    return [...src].sort((a, b) => isTO
+        ? (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0)
+        : (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0))[0];
+}
+// Rekaman terpilih per modul: {moduleId: [record...]} + statistik eksklusi
+function selectMisconceptionRecords(allRecords, selectedClass) {
+    const wantDemo = String(selectedClass || '').toUpperCase().includes('DEMO');
+    const byMod = {}; MISCONCEPTION_MODULES.forEach(m => { byMod[m.id] = new Map(); });
+    const excluded = { demo: 0, cheatedOnly: 0, subset: 0, unknownModule: 0, attempts: 0 };
+    const grouped = {};
+    (allRecords || []).forEach(r => {
+        if (!r || !r.name) return;
+        const cls = String(r.class || '').trim();
+        if (selectedClass && selectedClass !== 'all' &&
+            cls.replace(/[^A-Z0-9]/gi, '').toUpperCase() !== String(selectedClass).replace(/[^A-Z0-9]/gi, '').toUpperCase()) return;
+        if (/DEMO/i.test(cls) && !wantDemo) { excluded.demo++; return; }
+        const mod = _diagModId(r);
+        if (!byMod[mod]) { excluded.unknownModule++; return; }
+        excluded.attempts++;
+        const k = mod + '|' + _diagKey(r);
+        (grouped[k] = grouped[k] || []).push(r);
     });
-
-    const averageScore = Math.round(totalScore / totalStudents);
-    const passRate = Math.round((passedCount / totalStudents) * 100);
-
-    // Hitung kesalahan per butir soal
-    const questionStats = questions.map((q, idx) => {
-        let wrongCount = 0;
-        filteredRecords.forEach(r => {
-            if (Array.isArray(r.wrongQuestions) && r.wrongQuestions.includes(idx)) {
-                wrongCount++;
-            }
-        });
-
-        const correctCount = totalStudents - wrongCount;
-        const failureRate = Math.round((wrongCount / totalStudents) * 100);
-        const masteryRate = 100 - failureRate;
-
-        let status = 'mastered';
-        let statusLabel = 'Tuntas Optimal';
-        let statusBadgeClass = 'badge-mastered';
-
-        if (failureRate >= 50) {
-            status = 'critical';
-            statusLabel = 'Miskonsepsi Kritis';
-            statusBadgeClass = 'badge-critical';
-        } else if (failureRate >= 25) {
-            status = 'warning';
-            statusLabel = 'Perlu Penguatan';
-            statusBadgeClass = 'badge-warning';
-        }
-
-        const pedagogicalInfo = QUESTION_PEDAGOGICAL_MAP[idx] || {
-            topic: `Materi Butir #${idx + 1}`,
-            concept: q.q || 'Konsep literasi informasi',
-            misconception: 'Siswa kurang cermat dalam membedakan opsi yang saling mirip.',
-            remedialTip: 'Berikan latihan studi kasus tambahan sebelum evaluasi berikutnya.'
-        };
-
-        return {
-            index: idx,
-            questionNumber: idx + 1,
-            questionData: q,
-            topic: pedagogicalInfo.topic,
-            concept: pedagogicalInfo.concept,
-            misconception: pedagogicalInfo.misconception,
-            remedialTip: pedagogicalInfo.remedialTip,
-            difficulty: q.difficulty || 'Medium',
-            type: q.type || 'mcq',
-            wrongCount,
-            correctCount,
-            totalStudents,
-            failureRate,
-            masteryRate,
-            status,
-            statusLabel,
-            statusBadgeClass
-        };
+    Object.entries(grouped).forEach(([k, list]) => {
+        const mod = k.split('|')[0];
+        const bankLen = _diagBank(MISCONCEPTION_MODULES.find(m => m.id === mod).bank).length;
+        const full = list.filter(r => Array.isArray(r.wrongQuestions) &&
+            (bankLen === 0 || !r.total || Number(r.total) === bankLen));
+        excluded.subset += list.length - full.length;
+        const pick = _diagPick(full, mod === 'modul_tryout_terpadu');
+        if (pick) byMod[mod].set(_diagKey(pick), pick);
+        else if (full.length) excluded.cheatedOnly++;
     });
-
-    // Hitung agregat status
-    let criticalCount = 0;
-    let warningCount = 0;
-    let masteredCount = 0;
-
-    questionStats.forEach(item => {
-        if (item.status === 'critical') criticalCount++;
-        else if (item.status === 'warning') warningCount++;
-        else masteredCount++;
-    });
-
-    // Top 3 Butir Soal Terberat / Miskonsepsi Terbesar
-    const topCritical = [...questionStats]
-        .sort((a, b) => b.failureRate - a.failureRate)
-        .slice(0, 3);
-
+    const out = {};
+    Object.entries(byMod).forEach(([mod, map]) => { out[mod] = [...map.values()]; });
+    return { byModule: out, excluded };
+}
+function _diagItem(mod, q, idx, recs) {
+    const wrong = new Set();
+    recs.forEach(r => { if (r.wrongQuestions.includes(idx)) wrong.add(_diagKey(r)); });
+    const denom = recs.length;
+    const wrongCount = wrong.size;
+    const failureRate = denom ? Math.round((wrongCount / denom) * 1000) / 10 : 0;
+    const ped = (mod.scope === 'ph1') ? QUESTION_PEDAGOGICAL_MAP[idx] : null;
+    const topic = ped ? ped.topic : (q.topicName || q.topic || mod.label);
     return {
-        totalStudents,
-        averageScore,
-        passRate,
-        criticalCount,
-        warningCount,
-        masteredCount,
-        items: questionStats,
-        topCritical
+        index: idx, questionNumber: idx + 1, moduleId: mod.id, moduleLabel: mod.label,
+        scope: mod.scope, topicCode: q.topicCode || null,
+        subMateri: q.topicCode ? TO_SUBMATERI[q.topicCode] : null,
+        questionData: q, topic,
+        concept: ped ? ped.concept : (q.explanation || topic),
+        misconception: ped ? ped.misconception : 'Lihat penjelasan kunci jawaban pada bedah butir soal.',
+        remedialTip: ped ? ped.remedialTip : 'Bahas butir ini dengan contoh konkret 10 menit di awal pertemuan.',
+        difficulty: q.difficulty || 'Medium', type: q.type || 'mcq',
+        wrongCount, correctCount: denom - wrongCount, totalStudents: denom, denominator: denom,
+        failureRate, masteryRate: Math.round((100 - failureRate) * 10) / 10,
+        status: failureRate >= 50 ? 'critical' : (failureRate >= 25 ? 'warning' : 'mastered'),
+        statusLabel: failureRate >= 50 ? 'Miskonsepsi Kritis' : (failureRate >= 25 ? 'Perlu Penguatan' : 'Tuntas Optimal'),
+        statusBadgeClass: failureRate >= 50 ? 'badge-critical' : (failureRate >= 25 ? 'badge-warning' : 'badge-mastered')
     };
 }
-window.calculateDiagnosticStats = calculateDiagnosticStats;
-
-// ============================================================
-// 🖥️ TAMPILAN & RENDERING DASBOR DIAGNOSTIK
-// ============================================================
+function calculateDiagnosticStats(selectedClass = 'all', scope = 'all', recordsOverride = null) {
+    const allRecords = recordsOverride || ((typeof loadRecords === 'function') ? loadRecords() : ((typeof window !== 'undefined' && window.OFFICIAL_EXAM_RESULTS) || []));
+    const { byModule, excluded } = selectMisconceptionRecords(allRecords, selectedClass);
+    const scopeDef = MISCONCEPTION_SCOPES.find(s => s.scope === scope) || MISCONCEPTION_SCOPES[0];
+    let mods = MISCONCEPTION_MODULES;
+    let topicFilter = null;
+    if (scope.startsWith('to-')) { mods = MISCONCEPTION_MODULES.filter(m => m.scope === 'to'); topicFilter = scope.slice(3).toUpperCase(); }
+    else if (scope !== 'all') mods = MISCONCEPTION_MODULES.filter(m => m.scope === scope);
+    const items = [];
+    const perModule = {};
+    const uniqueStudents = new Set();
+    let recordsUsed = 0, scoreSum = 0, passed = 0;
+    mods.forEach(mod => {
+        const recs = byModule[mod.id] || [];
+        const bank = _diagBank(mod.bank);
+        perModule[mod.scope] = { label: mod.label, students: recs.length, questions: bank.length };
+        recordsUsed += recs.length;
+        recs.forEach(r => {
+            uniqueStudents.add(_diagKey(r));
+            scoreSum += Number(r.score) || 0;
+            if ((Number(r.score) || 0) >= 80) passed++;
+        });
+        bank.forEach((q, idx) => {
+            if (topicFilter && q.topicCode !== topicFilter) return;
+            items.push(_diagItem(mod, q, idx, recs));
+        });
+    });
+    const sorted = [...items].sort((a, b) => b.failureRate - a.failureRate || b.wrongCount - a.wrongCount);
+    return {
+        scope, scopeLabel: scopeDef.label, selectedClass,
+        totalStudents: uniqueStudents.size, uniqueStudents: uniqueStudents.size,
+        recordsUsed, excluded, perModule,
+        averageScore: recordsUsed ? Math.round(scoreSum / recordsUsed) : 0,
+        passRate: recordsUsed ? Math.round((passed / recordsUsed) * 100) : 0,
+        criticalCount: items.filter(i => i.status === 'critical').length,
+        warningCount: items.filter(i => i.status === 'warning').length,
+        masteredCount: items.filter(i => i.status === 'mastered').length,
+        questionCount: items.length, items, topCritical: sorted.slice(0, 3), sortedItems: sorted
+    };
+}
+if (typeof window !== 'undefined') {
+    window.calculateDiagnosticStats = calculateDiagnosticStats;
+    window.MisconceptionEngine = { calculate: calculateDiagnosticStats, selectRecords: selectMisconceptionRecords, SCOPES: MISCONCEPTION_SCOPES, MODULES: MISCONCEPTION_MODULES, TO_SUBMATERI };
+}
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { calculateDiagnosticStats, selectMisconceptionRecords, MISCONCEPTION_SCOPES, MISCONCEPTION_MODULES, TO_SUBMATERI, QUESTION_PEDAGOGICAL_MAP };
+}
 
 let currentDiagnosticClassFilter = 'all';
-
-/**
- * Render utama tab diagnostik miskonsepsi
- */
-function renderDiagnosticsDashboard(selectedClass = null) {
-    if (selectedClass !== null) {
-        currentDiagnosticClassFilter = selectedClass;
-    }
-
+let currentDiagnosticScope = 'all';
+function renderDiagnosticsDashboard(selectedClass = null, scope = null) {
+    if (selectedClass !== null) currentDiagnosticClassFilter = selectedClass;
+    if (scope !== null) currentDiagnosticScope = scope;
     const container = document.getElementById('teacher-tab-diagnostics');
     if (!container) return;
-
-    const stats = calculateDiagnosticStats(currentDiagnosticClassFilter);
-    const availableClasses = getAvailableRecordClasses();
-
-    // 1. Update Selector Kelas jika elemen ada
-    const filterSelect = document.getElementById('diag-class-select');
-    if (filterSelect) {
-        let optionsHtml = `<option value="all" ${currentDiagnosticClassFilter === 'all' ? 'selected' : ''}>🌐 Semua Kelas (155 Siswa)</option>`;
-        availableClasses.forEach(cls => {
-            optionsHtml += `<option value="${cls}" ${currentDiagnosticClassFilter === cls ? 'selected' : ''}>🏫 Kelas ${cls}</option>`;
-        });
-        filterSelect.innerHTML = optionsHtml;
+    const stats = calculateDiagnosticStats(currentDiagnosticClassFilter, currentDiagnosticScope);
+    const classSelect = document.getElementById('diag-class-select');
+    if (classSelect) {
+        const classes = ['X E 1','X E 2','X E 3','X E 4','X E 5','X E 6','KELAS DEMO'];
+        classSelect.innerHTML = `<option value="all" ${currentDiagnosticClassFilter === 'all' ? 'selected' : ''}>🌐 Semua Kelas Resmi (216 Siswa Terdaftar)</option>` +
+            classes.map(c => `<option value="${c}" ${currentDiagnosticClassFilter === c ? 'selected' : ''}>${c === 'KELAS DEMO' ? '🧪 ' : '🏫 Kelas '}${c}</option>`).join('');
     }
-
-    // 2. Render Kartu KPI Utama
+    const scopeSelect = document.getElementById('diag-scope-select');
+    if (scopeSelect) {
+        scopeSelect.innerHTML = MISCONCEPTION_SCOPES.map(s =>
+            `<option value="${s.scope}" ${currentDiagnosticScope === s.scope ? 'selected' : ''}>${s.label}</option>`).join('');
+    }
+    const subtitle = document.getElementById('diag-subtitle');
+    if (subtitle) subtitle.textContent = `${stats.scopeLabel} · n=${stats.uniqueStudents} siswa unik, ${stats.recordsUsed} rekaman terpilih (1 per siswa per modul), penyebut tiap butir tertulis pada tabel.`;
+    const heatTitle = document.getElementById('diag-heatmap-title');
+    if (heatTitle) heatTitle.textContent = `📊 Matriks Heatmap Butir Soal — ${stats.scopeLabel} (${stats.questionCount} butir)`;
     const kpiEl = document.getElementById('diag-kpi-container');
     if (kpiEl) {
+        const perModText = Object.values(stats.perModule).map(m => `${m.label.split('·')[0].trim()}: n=${m.students}`).join(' · ');
         kpiEl.innerHTML = `
-            <div class="diag-kpi-card">
-                <div class="diag-kpi-icon">👥</div>
-                <div class="diag-kpi-content">
-                    <div class="diag-kpi-val">${stats.totalStudents}</div>
-                    <div class="diag-kpi-label">Siswa Dianalisis</div>
-                    <div class="diag-kpi-sub">${currentDiagnosticClassFilter === 'all' ? 'Agregat 5 Rombel' : 'Rombel ' + currentDiagnosticClassFilter}</div>
-                </div>
-            </div>
-            <div class="diag-kpi-card">
-                <div class="diag-kpi-icon">📈</div>
-                <div class="diag-kpi-content">
-                    <div class="diag-kpi-val ${stats.averageScore >= 80 ? 'text-success' : 'text-amber'}">${stats.averageScore}</div>
-                    <div class="diag-kpi-label">Rata-rata Skor</div>
-                    <div class="diag-kpi-sub">Ketuntasan KKM: ${stats.passRate}%</div>
-                </div>
-            </div>
-            <div class="diag-kpi-card ${stats.criticalCount > 0 ? 'kpi-alert-card' : ''}">
-                <div class="diag-kpi-icon">🔴</div>
-                <div class="diag-kpi-content">
-                    <div class="diag-kpi-val text-danger">${stats.criticalCount}</div>
-                    <div class="diag-kpi-label">Soal Miskonsepsi Kritis</div>
-                    <div class="diag-kpi-sub">Tingkat salah ≥ 50%</div>
-                </div>
-            </div>
-            <div class="diag-kpi-card">
-                <div class="diag-kpi-icon">🟢</div>
-                <div class="diag-kpi-content">
-                    <div class="diag-kpi-val text-success">${stats.masteredCount}</div>
-                    <div class="diag-kpi-label">Soal Tuntas Optimal</div>
-                    <div class="diag-kpi-sub">${Math.round((stats.masteredCount / 20) * 100)}% dari 20 Soal</div>
-                </div>
-            </div>
-        `;
+            <div class="diag-kpi-card"><div class="diag-kpi-icon">👥</div><div class="diag-kpi-content">
+                <div class="diag-kpi-val">${stats.uniqueStudents}</div><div class="diag-kpi-label">Siswa Unik Dianalisis</div>
+                <div class="diag-kpi-sub">${stats.recordsUsed} rekaman terpilih · ${perModText}</div></div></div>
+            <div class="diag-kpi-card"><div class="diag-kpi-icon">📈</div><div class="diag-kpi-content">
+                <div class="diag-kpi-val ${stats.averageScore >= 80 ? 'text-success' : 'text-amber'}">${stats.averageScore}</div>
+                <div class="diag-kpi-label">Rata-rata Skor Rekaman Terpilih</div>
+                <div class="diag-kpi-sub">Ketuntasan KKM 80: ${stats.passRate}%</div></div></div>
+            <div class="diag-kpi-card ${stats.criticalCount > 0 ? 'kpi-alert-card' : ''}"><div class="diag-kpi-icon">🔴</div><div class="diag-kpi-content">
+                <div class="diag-kpi-val text-danger">${stats.criticalCount}</div><div class="diag-kpi-label">Soal Miskonsepsi Kritis</div>
+                <div class="diag-kpi-sub">Tingkat salah ≥ 50% · Penguatan: ${stats.warningCount} soal</div></div></div>
+            <div class="diag-kpi-card"><div class="diag-kpi-icon">🟢</div><div class="diag-kpi-content">
+                <div class="diag-kpi-val text-success">${stats.masteredCount}</div><div class="diag-kpi-label">Soal Tuntas Optimal</div>
+                <div class="diag-kpi-sub">${stats.questionCount ? Math.round((stats.masteredCount / stats.questionCount) * 100) : 0}% dari ${stats.questionCount} soal cakupan ini</div></div></div>`;
     }
-
-    // 3. Render Kartu Rencana Intervensi Pedagogis (Action Plan Ibu Guru)
     const actionPlanEl = document.getElementById('diag-action-plan-container');
     if (actionPlanEl) {
-        let actionItemsHtml = '';
-        if (stats.topCritical.length === 0 || stats.topCritical[0].failureRate === 0) {
-            actionItemsHtml = `
-                <div class="diag-empty-plan">
-                    <div style="font-size: 2rem;">🎉</div>
-                    <h5 style="margin: 6px 0; color: var(--emerald-400);">Seluruh Konsep Telah Dikuasai dengan Sangat Baik!</h5>
-                    <p style="color: var(--text-muted); font-size: 0.88rem; margin: 0;">Tidak ditemukan butir miskonsepsi kritis pada kelompok kelas ini. Siswa siap melanjutkan ke modul pengayaan tingkat lanjut.</p>
+        const top = stats.topCritical.filter(i => i.failureRate > 0);
+        const itemsHtml = top.length ? top.map((item, rank) => `
+            <div class="action-plan-item">
+                <div class="action-plan-badge"><span class="rank-num">#${rank + 1}</span><span class="fail-tag">${item.failureRate}% Salah</span></div>
+                <div class="action-plan-body">
+                    <div class="action-plan-header"><span class="q-num-tag">${escapeHtml(item.moduleLabel)} · Soal #${item.questionNumber}</span><span class="topic-tag">${escapeHtml(item.topic)}</span></div>
+                    <p class="action-plan-text"><strong>🎯 Indikator:</strong> ${escapeHtml(item.concept)}</p>
+                    <p class="action-plan-text"><strong>Penyebut:</strong> ${item.wrongCount} salah dari ${item.denominator} siswa unik pada modul ini.</p>
+                    <div class="misconception-callout"><div class="callout-title">⚠️ Akar Miskonsepsi Siswa:</div><div class="callout-desc">${escapeHtml(item.misconception)}</div></div>
+                    <div class="remedial-action-box"><div class="action-title">💡 Rencana Tindak Lanjut Guru (10 Menit Tatap Muka):</div><div class="action-desc">${escapeHtml(item.remedialTip)}</div></div>
+                    <div style="margin-top:10px;"><button type="button" class="btn-micro-inspect" onclick="openQuestionDiagnosticModal('${item.moduleId}', ${item.index})">🔍 Bedah Butir Soal Ini</button></div>
                 </div>
-            `;
-        } else {
-            actionItemsHtml = stats.topCritical.map((item, rank) => `
-                <div class="action-plan-item">
-                    <div class="action-plan-badge">
-                        <span class="rank-num">#${rank + 1}</span>
-                        <span class="fail-tag">${item.failureRate}% Salah</span>
-                    </div>
-                    <div class="action-plan-body">
-                        <div class="action-plan-header">
-                            <span class="q-num-tag">Soal #${item.questionNumber}</span>
-                            <span class="topic-tag">${item.topic}</span>
-                        </div>
-                        <p class="action-plan-text"><strong>🎯 Indikator:</strong> ${escapeHtml(item.concept)}</p>
-                        <div class="misconception-callout">
-                            <div class="callout-title">⚠️ Akar Miskonsepsi Siswa:</div>
-                            <div class="callout-desc">${escapeHtml(item.misconception)}</div>
-                        </div>
-                        <div class="remedial-action-box">
-                            <div class="action-title">💡 Rencana Tindak Lanjut Guru (10 Menit Tatap Muka):</div>
-                            <div class="action-desc">${escapeHtml(item.remedialTip)}</div>
-                        </div>
-                        <div style="margin-top: 10px; display: flex; gap: 8px;">
-                            <button type="button" class="btn-micro-inspect" onclick="openQuestionDiagnosticModal(${item.index})">
-                                🔍 Bedah Butir Soal Ini
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            `).join('');
-        }
-
+            </div>`).join('')
+            : `<div class="diag-empty-plan"><h5>Belum ada data butir pada cakupan ini.</h5><p>Rekaman modul ini belum masuk atau belum ada siswa yang mengerjakan.</p></div>`;
         actionPlanEl.innerHTML = `
-            <div class="action-plan-header-banner">
-                <div style="display: flex; align-items: center; gap: 12px;">
-                    <div class="action-banner-icon">📋</div>
-                    <div>
-                        <h4 style="margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--text);">Rencana Aksi Intervensi Pedagogis Klasikal</h4>
-                        <div style="font-size: 0.82rem; color: var(--text-muted);">Panduan perbaikan pembelajaran terarah bagi Bpk. Muhammad Hafidh Putra Roshadi, S.Pd. berdasarkan topik dengan tingkat kekeliruan tertinggi.</div>
-                    </div>
-                </div>
-            </div>
-            <div class="action-plan-grid">
-                ${actionItemsHtml}
-            </div>
-        `;
+            <div class="action-plan-header-banner"><div style="display:flex;align-items:center;gap:12px;">
+                <div class="action-banner-icon">📋</div><div>
+                <h4 style="margin:0;font-size:1.05rem;font-weight:800;color:var(--text);">Rencana Aksi Intervensi Pedagogis Klasikal — ${escapeHtml(stats.scopeLabel)}</h4>
+                <div style="font-size:0.82rem;color:var(--text-muted);">Tiga butir dengan tingkat kekeliruan tertinggi pada cakupan terpilih, penyebut per modul.</div>
+                </div></div></div>
+            <div class="action-plan-grid">${itemsHtml}</div>`;
     }
-
-    // 4. Render Tabel & Heatmap Butir Soal Lengkap
     const tableBodyEl = document.getElementById('diag-table-body');
     if (tableBodyEl) {
-        tableBodyEl.innerHTML = stats.items.map(item => {
-            // Bar color logic
-            let barGradient = 'linear-gradient(90deg, #10b981, #059669)'; // green
-            if (item.failureRate >= 50) {
-                barGradient = 'linear-gradient(90deg, #f43f5e, #e11d48)'; // crimson red
-            } else if (item.failureRate >= 25) {
-                barGradient = 'linear-gradient(90deg, #f59e0b, #d97706)'; // amber
-            }
-
-            const cleanSnippet = (item.questionData && item.questionData.q) 
+        tableBodyEl.innerHTML = stats.sortedItems.map(item => {
+            const bar = item.failureRate >= 50 ? 'linear-gradient(90deg,#f43f5e,#e11d48)'
+                : (item.failureRate >= 25 ? 'linear-gradient(90deg,#f59e0b,#d97706)' : 'linear-gradient(90deg,#10b981,#059669)');
+            const snippet = item.questionData && item.questionData.q
                 ? escapeHtml(item.questionData.q.length > 68 ? item.questionData.q.substring(0, 68) + '...' : item.questionData.q)
                 : `Butir Soal #${item.questionNumber}`;
-
-            const difficultyBadge = {
-                'Easy': '<span class="diff-badge diff-easy">Mudah</span>',
-                'Medium': '<span class="diff-badge diff-medium">Sedang</span>',
-                'Hard': '<span class="diff-badge diff-hard">Sulit / HOTS</span>'
-            }[item.difficulty] || '<span class="diff-badge">Umum</span>';
-
-            const typeLabel = {
-                'mcq': 'Pilihan Ganda',
-                'tf': 'Benar / Salah',
-                'checkbox': 'Pilihan Kompleks'
-            }[item.type] || item.type;
-
-            return `
-                <tr class="diag-row diag-row-${item.status}">
-                    <td class="text-center font-bold" style="width: 50px;">#${item.questionNumber}</td>
-                    <td>
-                        <div style="font-weight: 700; color: var(--text); margin-bottom: 2px;">${cleanSnippet}</div>
-                        <div style="font-size: 0.78rem; color: var(--text-muted); display: flex; gap: 8px; align-items: center;">
-                            <span class="diag-topic-pill">🏷️ ${item.topic}</span>
-                            <span>•</span>
-                            <span>${typeLabel}</span>
-                        </div>
-                    </td>
-                    <td class="text-center" style="width: 100px;">
-                        ${difficultyBadge}
-                    </td>
-                    <td class="text-center" style="width: 120px;">
-                        <span style="color: var(--rose-400); font-weight: 700;">${item.wrongCount} salah</span>
-                        <div style="font-size: 0.76rem; color: var(--text-muted);">dari ${item.totalStudents} siswa</div>
-                    </td>
-                    <td style="width: 220px;">
-                        <div class="diag-heatbar-wrap">
-                            <div class="diag-heatbar-track">
-                                <div class="diag-heatbar-fill" style="width: ${item.failureRate}%; background: ${barGradient};"></div>
-                            </div>
-                            <div class="diag-heatbar-label">
-                                <span class="heat-pct font-bold ${item.failureRate >= 50 ? 'text-danger' : (item.failureRate >= 25 ? 'text-amber' : 'text-success')}">${item.failureRate}%</span>
-                                <span class="heat-mastery">Daya Serap ${item.masteryRate}%</span>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="text-center" style="width: 130px;">
-                        <span class="diag-status-badge ${item.statusBadgeClass}">${item.statusLabel}</span>
-                    </td>
-                    <td class="text-center" style="width: 90px;">
-                        <button type="button" class="btn-table-action" onclick="openQuestionDiagnosticModal(${item.index})" title="Bedah Rasional & Miskonsepsi">
-                            🔍 Bedah
-                        </button>
-                    </td>
-                </tr>
-            `;
+            const diff = { Easy: 'Mudah', Medium: 'Sedang', Hard: 'Sulit / HOTS' }[item.difficulty] || 'Umum';
+            const type = { mcq: 'Pilihan Ganda', tf: 'Benar / Salah', checkbox: 'Pilihan Kompleks' }[item.type] || item.type;
+            return `<tr class="diag-row diag-row-${item.status}">
+                <td class="text-center font-bold" style="width:50px;">#${item.questionNumber}</td>
+                <td><div style="font-weight:700;color:var(--text);margin-bottom:2px;">${snippet}</div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <span class="diag-topic-pill">🏷️ ${escapeHtml(item.moduleLabel)}${item.subMateri ? ' · ' + escapeHtml(item.subMateri) : ''}</span><span>•</span><span>${escapeHtml(item.topic)}</span><span>•</span><span>${type}</span></div></td>
+                <td class="text-center" style="width:100px;"><span class="diff-badge">${diff}</span></td>
+                <td class="text-center" style="width:130px;"><span style="color:var(--rose-400);font-weight:700;">${item.wrongCount} salah</span>
+                    <div style="font-size:0.76rem;color:var(--text-muted);">dari ${item.denominator} siswa unik</div></td>
+                <td style="width:220px;"><div class="diag-heatbar-wrap"><div class="diag-heatbar-track">
+                    <div class="diag-heatbar-fill" style="width:${item.failureRate}%;background:${bar};"></div></div>
+                    <div class="diag-heatbar-label"><span class="heat-pct font-bold">${item.failureRate}%</span>
+                    <span class="heat-mastery">Daya Serap ${item.masteryRate}%</span></div></div></td>
+                <td class="text-center" style="width:130px;"><span class="diag-status-badge ${item.statusBadgeClass}">${item.statusLabel}</span></td>
+                <td class="text-center" style="width:90px;"><button type="button" class="btn-table-action" onclick="openQuestionDiagnosticModal('${item.moduleId}', ${item.index})">🔍 Bedah</button></td>
+            </tr>`;
         }).join('');
     }
 }
-window.renderDiagnosticsDashboard = renderDiagnosticsDashboard;
-
-/**
- * Mendapatkan daftar unik kelas siswa dari record yang tersimpan
- */
-function getAvailableRecordClasses() {
-    const allRecords = (typeof loadRecords === 'function') ? loadRecords() : (window.OFFICIAL_EXAM_RESULTS || []);
-    const classSet = new Set();
-    allRecords.forEach(r => {
-        if (r && r.class) {
-            const c = String(r.class).trim();
-            if (c) classSet.add(c);
-        }
-    });
-    return Array.from(classSet).sort();
-}
-window.getAvailableRecordClasses = getAvailableRecordClasses;
-
-/**
- * Handler pergantian kelas filter dari dropdown
- */
-function onDiagnosticClassChange(cls) {
+function onDiagnosticClassChange(cls) { if (typeof sfxClick === 'function') sfxClick(); renderDiagnosticsDashboard(cls, null); }
+function onDiagnosticScopeChange(scope) { if (typeof sfxClick === 'function') sfxClick(); renderDiagnosticsDashboard(null, scope); }
+function openQuestionDiagnosticModal(moduleId, qIndex) {
     if (typeof sfxClick === 'function') sfxClick();
-    renderDiagnosticsDashboard(cls);
-}
-window.onDiagnosticClassChange = onDiagnosticClassChange;
-
-// ============================================================
-// 🔍 MODAL DETAIL BEDAH PEDAGOGIS BUTIR SOAL
-// ============================================================
-
-/**
- * Membuka modal inspeksi mendalam sebuah butir soal
- */
-function openQuestionDiagnosticModal(qIndex) {
-    if (typeof sfxClick === 'function') sfxClick();
-    const questions = (typeof DEFAULT_BUILTIN_QUESTIONS !== 'undefined') ? DEFAULT_BUILTIN_QUESTIONS : [];
-    const q = questions[qIndex];
+    if (typeof moduleId === 'number') { qIndex = moduleId; moduleId = 'modul_detektif_fakta'; }
+    const mod = MISCONCEPTION_MODULES.find(m => m.id === moduleId) || MISCONCEPTION_MODULES[0];
+    const q = _diagBank(mod.bank)[qIndex];
     if (!q) return;
-
-    const stats = calculateDiagnosticStats(currentDiagnosticClassFilter);
-    const itemStat = stats.items[qIndex] || {};
-    const pedInfo = QUESTION_PEDAGOGICAL_MAP[qIndex] || {};
-
+    const stats = calculateDiagnosticStats(currentDiagnosticClassFilter, mod.scope);
+    const item = stats.items[qIndex] || {};
     const modal = document.getElementById('modal-diag-question');
     if (!modal) return;
-
-    // Set judul & meta
-    document.getElementById('modal-diag-title').textContent = `Bedah Soal #${qIndex + 1}: ${pedInfo.topic || 'Literasi Digital'}`;
+    document.getElementById('modal-diag-title').textContent = `Bedah ${mod.label} · Soal #${qIndex + 1}: ${item.topic || ''}`;
     document.getElementById('modal-diag-stats-summary').innerHTML = `
-        <span class="diag-tag-chip">🏫 Filter: ${currentDiagnosticClassFilter === 'all' ? 'Semua Kelas (155 Siswa)' : 'Kelas ' + currentDiagnosticClassFilter}</span>
-        <span class="diag-tag-chip ${itemStat.failureRate >= 50 ? 'chip-danger' : (itemStat.failureRate >= 25 ? 'chip-amber' : 'chip-success')}">
-            ❌ Tingkat Kesalahan: ${itemStat.failureRate || 0}% (${itemStat.wrongCount || 0} dari ${itemStat.totalStudents || 0} siswa)
-        </span>
-        <span class="diag-tag-chip chip-info">🎯 Daya Serap: ${itemStat.masteryRate || 100}%</span>
-    `;
-
-    // Render Stimulus / Soal & Pilihan
-    let optionsHtml = '';
-    if (Array.isArray(q.options)) {
-        optionsHtml = q.options.map((opt, optIdx) => {
-            let isCorrect = false;
-            if (Array.isArray(q.answer)) {
-                isCorrect = q.answer.includes(optIdx);
-            } else {
-                isCorrect = (q.answer === optIdx);
-            }
-
-            return `
-                <div class="modal-diag-option ${isCorrect ? 'option-correct' : 'option-standard'}">
-                    <span class="opt-indicator">${isCorrect ? '✅' : '⚪'}</span>
-                    <span class="opt-text">${escapeHtml(opt)}</span>
-                    ${isCorrect ? '<span class="opt-correct-label">Kunci Jawaban</span>' : ''}
-                </div>
-            `;
-        }).join('');
-    }
-
+        <span class="diag-tag-chip">🏫 ${currentDiagnosticClassFilter === 'all' ? 'Semua Kelas Resmi' : 'Kelas ' + currentDiagnosticClassFilter}</span>
+        <span class="diag-tag-chip">❌ Salah: ${item.failureRate || 0}% (${item.wrongCount || 0} dari ${item.denominator || 0} siswa unik)</span>
+        <span class="diag-tag-chip chip-info">🎯 Daya Serap: ${item.masteryRate ?? 100}%</span>`;
+    const optionsHtml = Array.isArray(q.options) ? q.options.map((opt, i) => {
+        const ok = Array.isArray(q.answer) ? q.answer.includes(i) : q.answer === i;
+        return `<div class="modal-diag-option ${ok ? 'option-correct' : 'option-standard'}">
+            <span class="opt-indicator">${ok ? '✅' : '⚪'}</span><span class="opt-text">${escapeHtml(opt)}</span>
+            ${ok ? '<span class="opt-correct-label">Kunci Jawaban</span>' : ''}</div>`;
+    }).join('') : '';
     document.getElementById('modal-diag-qbody').innerHTML = `
         ${q.caseStudy ? `<div class="modal-diag-casestudy"><strong>📖 Kasus / Stimulus:</strong> ${escapeHtml(q.caseStudy)}</div>` : ''}
-        <div class="modal-diag-qtext">${escapeHtml(q.q)}</div>
-        <div class="modal-diag-options-list">
-            ${optionsHtml}
-        </div>
-    `;
-
-    // Render 3 Pilar Analitik Pedagogis
+        <div class="modal-diag-qtext">${escapeHtml(q.q)}</div><div class="modal-diag-options-list">${optionsHtml}</div>`;
     document.getElementById('modal-diag-pillars').innerHTML = `
-        <div class="tri-pillar-card" style="margin-top: 14px;">
-            <div class="pillar-box pillar-concept">
-                <div class="pillar-header">🎯 Konsep Inti Pembelajaran</div>
-                <div class="pillar-content">${escapeHtml(pedInfo.concept || q.explanation || 'Konsep literasi informasi digital.')}</div>
-            </div>
-            <div class="pillar-box pillar-distractor">
-                <div class="pillar-header">🔍 Analisis Pengecoh &amp; Jebakan Soal</div>
-                <div class="pillar-content">${escapeHtml(pedInfo.misconception || 'Opsi pengecoh dirancang untuk menguji kecermatan siswa dalam memverifikasi sumber.')}</div>
-            </div>
-            <div class="pillar-box pillar-insight">
-                <div class="pillar-header">💡 Tindak Lanjut Guru (Intervensi Pedagogis)</div>
-                <div class="pillar-content">${escapeHtml(pedInfo.remedialTip || 'Berikan penguatan materi dan contoh konkret pada sesi tatap muka.')}</div>
-            </div>
-        </div>
-    `;
-
-    modal.style.display = 'flex';
-    modal.classList.add('active');
+        <div class="tri-pillar-card" style="margin-top:14px;">
+            <div class="pillar-box pillar-concept"><div class="pillar-header">🎯 Konsep Inti Pembelajaran</div>
+            <div class="pillar-content">${escapeHtml(item.concept || q.explanation || '')}</div></div>
+            <div class="pillar-box pillar-distractor"><div class="pillar-header">🔍 Analisis Pengecoh &amp; Miskonsepsi</div>
+            <div class="pillar-content">${escapeHtml(item.misconception || '')}</div></div>
+            <div class="pillar-box pillar-insight"><div class="pillar-header">💡 Tindak Lanjut Guru</div>
+            <div class="pillar-content">${escapeHtml(item.remedialTip || '')}</div></div>
+        </div>`;
+    modal.style.display = 'flex'; modal.classList.add('active');
 }
-window.openQuestionDiagnosticModal = openQuestionDiagnosticModal;
-
-/**
- * Menutup modal inspeksi soal
- */
 function closeQuestionDiagnosticModal() {
-    if (typeof sfxClick === 'function') sfxClick();
     const modal = document.getElementById('modal-diag-question');
-    if (modal) {
-        modal.style.display = 'none';
-        modal.classList.remove('active');
-    }
+    if (modal) { modal.style.display = 'none'; modal.classList.remove('active'); }
 }
-window.closeQuestionDiagnosticModal = closeQuestionDiagnosticModal;
-
-// ============================================================
-// 🖨️ CETAK / EXPORT LAPORAN DIAGNOSTIK
-// ============================================================
-
-/**
- * Membuka jendela cetak laporan diagnostik resmi guru
- */
-function printDiagnosticReport() {
-    if (typeof sfxClick === 'function') sfxClick();
-    window.print();
+function printDiagnosticReport() { if (typeof sfxClick === 'function') sfxClick(); window.print(); }
+if (typeof window !== 'undefined') {
+    window.renderDiagnosticsDashboard = renderDiagnosticsDashboard;
+    window.onDiagnosticClassChange = onDiagnosticClassChange;
+    window.onDiagnosticScopeChange = onDiagnosticScopeChange;
+    window.openQuestionDiagnosticModal = openQuestionDiagnosticModal;
+    window.closeQuestionDiagnosticModal = closeQuestionDiagnosticModal;
+    window.printDiagnosticReport = printDiagnosticReport;
 }
-window.printDiagnosticReport = printDiagnosticReport;

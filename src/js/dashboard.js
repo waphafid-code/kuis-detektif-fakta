@@ -5697,35 +5697,28 @@ window.addEventListener('quizmaster_new_record', (e) => {
 function renderQuestionAnalytics(records) {
     const container = document.getElementById('q-analytics');
     if (!container) return;
-    if (records.length === 0) {
+    if (typeof calculateDiagnosticStats !== 'function') {
+        container.innerHTML = '<p style="color: var(--text-muted); font-size: 0.85rem;">Engine diagnostik belum termuat.</p>';
+        return;
+    }
+    // Engine bersama: keseluruhan PH1-4 + Tryout, penyebut siswa unik per modul.
+    const stats = calculateDiagnosticStats('all', 'all', records);
+    if (!stats.recordsUsed) {
         container.innerHTML = '<p style="color: var(--text-muted); font-size: 0.85rem;">Belum ada data untuk dianalisis.</p>';
         return;
     }
-    const attempts = records.filter(r => r.wrongQuestions !== undefined);
-    if (attempts.length === 0) {
-        container.innerHTML = '<p style="color: var(--text-muted); font-size: 0.85rem;">Belum ada data analisis.</p>';
-        return;
-    }
-    const activeQuestions = getActiveQuizData();
-    const itemsHtml = activeQuestions.map((q, i) => {
-        const wrongCount = attempts.filter(r => r.wrongQuestions.includes(i)).length;
-        const correctCount = attempts.length - wrongCount;
-        const pct = Math.round((correctCount / attempts.length) * 100);
-        let barClass = 'good';
-        if (pct < 50) barClass = 'bad';
-        else if (pct < 75) barClass = 'medium';
-        const diff = q.difficulty || 'Medium';
-        const diffBadgeStr = diff === 'Easy' ? '🟢 Mudah' : (diff === 'Hard' ? '🔴 Sulit' : '🟡 Sedang');
-
+    const head = `<p style="color: var(--text-muted); font-size: 0.82rem; margin: 0 0 8px;">20 butir terberat keseluruhan (PH 1-4 + Tryout) · n=${stats.uniqueStudents} siswa unik, ${stats.recordsUsed} rekaman terpilih. Persentase = daya serap, penyebut siswa unik per modul.</p>`;
+    container.innerHTML = head + stats.sortedItems.slice(0, 20).map(item => {
+        const pct = Math.round(item.masteryRate);
+        const barClass = pct < 50 ? 'bad' : (pct < 75 ? 'medium' : 'good');
+        const diffBadgeStr = item.difficulty === 'Easy' ? '🟢 Mudah' : (item.difficulty === 'Hard' ? '🔴 Sulit' : '🟡 Sedang');
         return `
-            <div class="q-analytics-item" title="${escapeHtml((q.q || '').substring(0, 100))}">
-                <span class="q-label">Soal ${i + 1} (${diffBadgeStr})</span>
+            <div class="q-analytics-item" title="${escapeHtml((item.questionData.q || '').substring(0, 100))}">
+                <span class="q-label">${escapeHtml(item.moduleLabel)} #${item.questionNumber} (${diffBadgeStr}) · ${item.wrongCount}/${item.denominator} salah</span>
                 <div class="q-analytics-bar"><div class="q-analytics-fill ${barClass}" style="width: ${pct}%"></div></div>
                 <span class="q-analytics-pct" style="color: var(--${barClass === 'good' ? 'success' : barClass === 'medium' ? 'warning' : 'danger'})">${pct}%</span>
-            </div>
-        `;
-    });
-    container.innerHTML = itemsHtml.join('');
+            </div>`;
+    }).join('');
 }
 
 function pickBestRecord(list) {

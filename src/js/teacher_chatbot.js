@@ -196,23 +196,16 @@
             };
         });
 
-        // Analisis Miskonsepsi & Butir Soal Tersulit
-        const computeWorst = (recs, totalQ) => {
-            const errs = Array(totalQ).fill(0);
-            recs.forEach(r => {
-                if (Array.isArray(r.wrongQuestions)) {
-                    r.wrongQuestions.forEach(qIdx => {
-                        if (qIdx >= 0 && qIdx < totalQ) errs[qIdx]++;
-                    });
-                }
+        // Analisis Miskonsepsi: engine bersama diagnostics.js (dedupe per siswa per modul)
+        const misconceptionByScope = {};
+        if (typeof calculateDiagnosticStats === 'function') {
+            ['all','ph1','ph2','ph3','ph4','to','to-m1','to-m2','to-m3','to-m4','to-m5','to-m6'].forEach(sc => {
+                misconceptionByScope[sc] = calculateDiagnosticStats('all', sc, allRecords);
             });
-            return errs.map((errCount, idx) => ({
-                qNumber: idx + 1,
-                qIndex: idx,
-                errorCount: errCount,
-                errorPct: recs.length > 0 ? Math.round((errCount / recs.length) * 100) : 0
-            })).sort((a, b) => b.errorCount - a.errorCount);
-        };
+        }
+        const worstOf = sc => (misconceptionByScope[sc] ? misconceptionByScope[sc].sortedItems : [])
+            .map(i => ({ qNumber: i.questionNumber, qIndex: i.index, errorCount: i.wrongCount,
+                errorPct: i.failureRate, denominator: i.denominator, moduleLabel: i.moduleLabel, topic: i.topic }));
 
         return {
             totalEnrolled,
@@ -231,8 +224,9 @@
             finishedNone5,
             classStats,
             classes,
-            worstFaktaQuestions: computeWorst(recordsFakta, 20),
-            worstJaringanQuestions: computeWorst(recordsJaringan, 20)
+            worstFaktaQuestions: worstOf('ph1'),
+            worstJaringanQuestions: worstOf('ph2'),
+            misconceptionByScope
         };
     }
 
@@ -898,37 +892,30 @@
         // ============================================================
         const isMisconceptionQuery = /\b(mis+konsepsi|salah\s*paham|terkecoh|sulit|susah|paling\s*banyak\s*salah|soal\s*tersulit|butir\s*soal|analisis\s*butir|daya\s*serap|kelemahan|titik\s*buta)\b/i.test(p);
         if (isMisconceptionQuery) {
-            const worstFakta = ctx.worstFaktaQuestions.slice(0, 3);
-            const worstJaringan = ctx.worstJaringanQuestions.slice(0, 3);
-
-            let reply = `### 🩺 Peta Miskonsepsi Kritis & Butir Soal Paling Banyak Salah Dijawab\n\n`;
-            reply += `Berdasarkan analisis empiris jawaban **216 siswa (Kelas X E 1 s.d X E 6)** secara *real-time*:\n\n`;
-
-            reply += `**1. 🛡️ Modul 2: Keamanan Jaringan & Sistem Informasi (Penilaian Harian Aktif):**\n`;
-            reply += `- **Soal #18 (Enkripsi Wi-Fi Publik vs Sensor Sidik Jari Layar):**\n`;
-            reply += `  *Jumlah salah:* \`${worstJaringan[0] ? worstJaringan[0].errorCount : 0} siswa\` (${worstJaringan[0] ? worstJaringan[0].errorPct : 0}%)\n`;
-            reply += `  *Akar Miskonsepsi:* Siswa mengira sensor sidik jari (*Authentication*) di layar ponsel otomatis melindungi paket data yang dikirim melalui Wi-Fi publik terbuka. Siswa belum membedakan antara penguncian fisik perangkat dengan enkripsi transmisi data di udara (*Sniffing*).\n`;
-            reply += `  *💡 Masukan Guru:* Gunakan analogi brankas uang (kunci sidik jari mengunci pintu brankas, namun saat uang dikirim keluar menggunakan kurir tanpa kotak lapis baja/VPN, siapa pun di jalan raya bisa merampasnya).\n\n`;
-
-            reply += `- **Soal #7 (Perbedaan Broadcast Hub vs Unicast Switch):**\n`;
-            reply += `  *Jumlah salah:* \`${worstJaringan[1] ? worstJaringan[1].errorCount : 0} siswa\` (${worstJaringan[1] ? worstJaringan[1].errorPct : 0}%)\n`;
-            reply += `  *Akar Miskonsepsi:* Siswa mengira Switch dan Hub bekerja identik. Siswa belum memahami bahwa Hub menyebarkan frame ke semua port (*Broadcast*), sedangkan Switch membaca tabel MAC Address untuk mengirim data khusus ke port tujuan (*Unicast*).\n\n`;
-
-            reply += `- **Soal #12 (Kriptografi Asimetris RSA vs Kunci Simetris AES):**\n`;
-            reply += `  *Jumlah salah:* \`${worstJaringan[2] ? worstJaringan[2].errorCount : 0} siswa\` (${worstJaringan[2] ? worstJaringan[2].errorPct : 0}%)\n`;
-            reply += `  *Akar Miskonsepsi:* Siswa sering terbalik antara *Public Key* (bebas dibagikan untuk mengunci/mengenkripsi) dengan *Private Key* (rahasia penerima untuk membuka/mendekripsi).\n\n`;
-
-            reply += `**2. 🕵️ Modul 1: Detektif Fakta Digital (Literasi Digital):**\n`;
-            reply += `- **Soal #5 (Kewenangan Lembaga Cek Fakta vs Penegak Hukum):**\n`;
-            reply += `  *Akar Miskonsepsi:* Siswa cenderung mengira komunitas pemeriksa fakta memiliki wewenang memblokir akun atau menangkap penyebar hoaks seperti aparat kepolisian siber.\n`;
-            reply += `- **Soal #14 (Pembedaan Domain Resmi \`.go.id\`):**\n`;
-            reply += `  *Akar Miskonsepsi:* Siswa kerap terkecoh domain tiruan gratisan (\`.blogspot.com\` atau \`.xyz\`) yang mengatasnamakan instansi pemerintah.\n\n`;
-
-            reply += `📚 **3 Rekomendasi Pedagogis Guru di Kelas Berikutnya:**\n`;
-            reply += `1. **Praktik Nyata:** Tunjukkan simulasi Wi-Fi publik di kelas dan demonstrasikan bagaimana data HTTP tanpa SSL terlihat telanjang di udara.\n`;
-            reply += `2. **Aktivasi Remedial:** Dorong siswa dengan nilai $<80$ untuk mengakses kuis remedial agar butir soal yang salah dapat diperbaiki.\n`;
-            reply += `3. **Penguatan Konsep:** Luangkan waktu 10 menit di awal jam pelajaran untuk klarifikasi Hub vs Switch.`;
-
+            const byScope = ctx.misconceptionByScope || {};
+            const fmtItem = i => `- **${i.moduleLabel} · Soal #${i.questionNumber} (${i.topic}):** ${i.wrongCount} salah dari ${i.denominator} siswa unik (${i.failureRate}%)\n  *Akar miskonsepsi:* ${i.misconception}\n  *Tindak lanjut:* ${i.remedialTip}`;
+            let reply = `### 🩺 Peta Miskonsepsi Keseluruhan (PH 1-4, Tryout, Sub-Materi TO)\n\n`;
+            reply += `Penyebut = siswa unik per modul (1 rekaman terpilih per siswa per modul, demo dan subset remedial dikeluarkan), bukan total attempt dan bukan 216 terdaftar.\n\n`;
+            const all = byScope.all;
+            if (all) {
+                reply += `**Keseluruhan:** n=${all.uniqueStudents} siswa unik, ${all.recordsUsed} rekaman terpilih. Tiga butir terberat:\n`;
+                reply += all.topCritical.map(fmtItem).join('\n') + '\n\n';
+            }
+            [['ph1','PH 1'],['ph2','PH 2'],['ph3','PH 3'],['ph4','PH 4'],['to','Tryout keseluruhan']].forEach(([sc, label]) => {
+                const st = byScope[sc];
+                if (!st) return;
+                reply += `**${label} (${st.scopeLabel}):** n=${st.uniqueStudents} siswa unik.\n`;
+                reply += st.topCritical.length && st.topCritical[0].denominator
+                    ? st.topCritical.map(fmtItem).join('\n') + '\n\n'
+                    : `- Belum ada rekaman modul ini yang masuk.\n\n`;
+            });
+            reply += `**Tryout per sub-materi (butir terberat tiap sub-materi):**\n`;
+            ['to-m1','to-m2','to-m3','to-m4','to-m5','to-m6'].forEach(sc => {
+                const st = byScope[sc];
+                if (!st || !st.topCritical.length || !st.topCritical[0].denominator) {
+                    reply += `- ${sc.toUpperCase()}: belum ada rekaman Tryout.\n`;
+                } else reply += fmtItem(st.topCritical[0]) + '\n';
+            });
             return reply;
         }
 

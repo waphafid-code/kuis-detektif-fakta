@@ -2606,11 +2606,16 @@
                             <div>
                                 <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--text);">Peta
                                     Analisis Miskonsepsi &amp; Daya Serap Kelas</h3>
-                                <div style="font-size: 0.78rem; color: var(--text-muted);">Diagnostik pembelajaran
-                                    berbasis 155 data riil siswa pengerjaan modul Detektif Fakta</div>
+                                <div style="font-size: 0.78rem; color: var(--text-muted);"><span id="diag-subtitle">Diagnostik keseluruhan: PH 1-4, Tryout, dan sub-materi TO M1-M6, penyebut siswa unik per modul.</span></div>
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <label for="diag-scope-select"
+                                style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">Cakupan
+                                Materi:</label>
+                            <select id="diag-scope-select" class="form-select-modern"
+                                onchange="onDiagnosticScopeChange(this.value)"
+                                style="min-width: 240px; padding: 6px 14px; font-size: 0.85rem;"></select>
                             <label for="diag-class-select"
                                 style="font-size: 0.82rem; font-weight: 700; color: var(--text-muted);">Filter
                                 Kelas:</label>
@@ -2652,8 +2657,7 @@
                     <div class="diag-table-card">
                         <div class="diag-table-header">
                             <div>
-                                <h4 style="margin: 0; font-size: 0.98rem; font-weight: 800; color: #fff;">📊 Matriks
-                                    Heatmap Butir Soal (Q1 - Q20)</h4>
+                                <h4 id="diag-heatmap-title" style="margin: 0; font-size: 0.98rem; font-weight: 800; color: #fff;">📊 Matriks Heatmap Butir Soal</h4>
                                 <div style="font-size: 0.76rem; color: var(--text-muted);">Tingkat kegagalan siswa
                                     (Failure Rate) dan pemetaan status daya serap kompetensi</div>
                             </div>
@@ -3129,13 +3133,13 @@
     <script src="js/quiz_engine.js?v=20261201-v3099-rekap-nilai"></script>
     <script src="js/rapor_excel.js?v=20261201-v3099-rekap-nilai"></script>
 <script src="js/rekap_nilai.js?v=20261201-v3099-rekap-nilai"></script>
-    <script src="js/dashboard.js?v=20261201-v3099-rekap-nilai"></script>
+    <script src="js/dashboard.js?v=20261215-miskonsepsi-keseluruhan"></script>
     <script src="js/export_reports.js?v=20261201-v3099-rekap-nilai"></script>
     <script src="js/ai_studio.js?v=20261201-v3099-rekap-nilai"></script>
-    <script src="js/diagnostics.js?v=20261201-v3099-rekap-nilai"></script>
+    <script src="js/diagnostics.js?v=20261215-miskonsepsi-keseluruhan"></script>
     <script src="js/learning_hub.js?v=20261201-v3099-rekap-nilai"></script>
     <script src="js/mini_games.js?v=20261201-v3099-rekap-nilai"></script>
-    <script src="js/teacher_chatbot.js?v=20261201-v3099-rekap-nilai"></script>
+    <script src="js/teacher_chatbot.js?v=20261215-miskonsepsi-keseluruhan"></script>
     <script src="js/cyber_guardian_game.js?v=20261201-v3099-rekap-nilai"></script>
     <script src="js/app.js?v=20261201-v3099-rekap-nilai"></script>
 
