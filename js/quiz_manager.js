@@ -7,6 +7,7 @@
 window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     {
         "id": 1,
+        "topicName": "Skala Jaringan PAN dan Bluetooth",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -23,6 +24,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 2,
+        "topicName": "Konektor RJ-45 pada UTP dan STP",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
@@ -38,6 +40,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 3,
+        "topicName": "Fungsi Domain Name System (DNS)",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -54,6 +57,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 4,
+        "topicName": "Switch vs Hub",
         "type": "mcq",
         "difficulty": "Medium",
         "points": 5,
@@ -70,6 +74,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 5,
+        "topicName": "Topologi Ring",
         "type": "tf",
         "difficulty": "Medium",
         "points": 5,
@@ -85,6 +90,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 6,
+        "topicName": "Skala Jaringan MAN (Multi-Select)",
         "type": "checkbox",
         "maxSelect": 4,
         "difficulty": "Medium",
@@ -105,6 +111,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 7,
+        "topicName": "Interferensi Elektromagnetik: UTP vs STP",
         "type": "mcq",
         "difficulty": "Hard",
         "points": 5,
@@ -121,6 +128,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 8,
+        "topicName": "Topologi Tree",
         "type": "mcq",
         "difficulty": "Hard",
         "points": 5,
@@ -137,6 +145,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 9,
+        "topicName": "Fungsi Modem",
         "type": "mcq",
         "difficulty": "Hard",
         "points": 5,
@@ -153,6 +162,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 10,
+        "topicName": "Fiber Optik Tulang Punggung WAN (Multi-Select)",
         "type": "checkbox",
         "maxSelect": 4,
         "difficulty": "Hard",
@@ -173,6 +183,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 11,
+        "topicName": "Akses IP Langsung saat DNS Gangguan",
         "type": "tf",
         "difficulty": "Hard",
         "points": 5,
@@ -188,6 +199,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 12,
+        "topicName": "Sniffing pada Wi-Fi Publik",
         "type": "mcq",
         "difficulty": "Hard",
         "points": 5,
@@ -204,6 +216,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 13,
+        "topicName": "Pilar Integrity",
         "type": "mcq",
         "difficulty": "Hard",
         "points": 5,
@@ -220,6 +233,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 14,
+        "topicName": "Pilar Availability dan Serangan DDoS",
         "type": "mcq",
         "difficulty": "Hard",
         "points": 5,
@@ -236,6 +250,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 15,
+        "topicName": "Phishing Email Bank (Multi-Select)",
         "type": "checkbox",
         "maxSelect": 4,
         "difficulty": "Hard",
@@ -257,6 +272,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 16,
+        "topicName": "Topologi Mesh dan Star",
         "type": "mcq",
         "difficulty": "Hard",
         "points": 5,
@@ -274,6 +290,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 17,
+        "topicName": "Fiber Optik Antargedung dan Access Point",
         "type": "mcq",
         "difficulty": "Hard",
         "points": 5,
@@ -291,6 +308,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 18,
+        "topicName": "Kerentanan Hub dan Mitigasinya",
         "type": "checkbox",
         "maxSelect": 4,
         "difficulty": "Hard",
@@ -313,6 +331,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 19,
+        "topicName": "Enkripsi Wi-Fi Publik vs Sensor Sidik Jari Layar",
         "type": "tf",
         "difficulty": "Hard",
         "points": 5,
@@ -328,6 +347,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
     },
     {
         "id": 20,
+        "topicName": "Phishing, Ransomware, dan Availability",
         "type": "mcq",
         "difficulty": "Hard",
         "points": 5,

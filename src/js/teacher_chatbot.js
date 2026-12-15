@@ -894,7 +894,7 @@
         if (isMisconceptionQuery) {
             const byScope = ctx.misconceptionByScope || {};
             const fmtItem = i => `- **${i.moduleLabel} · Soal #${i.questionNumber} (${i.topic}):** ${i.wrongCount} salah dari ${i.denominator} siswa unik (${i.failureRate}%)\n  *Akar miskonsepsi:* ${i.misconception}\n  *Tindak lanjut:* ${i.remedialTip}`;
-            let reply = `### 🩺 Peta Miskonsepsi Keseluruhan (PH 1-4, Tryout, Sub-Materi TO)\n\n`;
+            let reply = `### 🩺 Peta Miskonsepsi Kritis Keseluruhan (PH 1-4, Tryout, Sub-Materi TO)\n\n`;
             reply += `Penyebut = siswa unik per modul (1 rekaman terpilih per siswa per modul, demo dan subset remedial dikeluarkan), bukan total attempt dan bukan 216 terdaftar.\n\n`;
             const all = byScope.all;
             if (all) {
