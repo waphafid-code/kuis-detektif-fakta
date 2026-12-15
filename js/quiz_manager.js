@@ -368,6 +368,7 @@ window.NETWORK_SECURITY_BUILTIN_QUESTIONS = [
 window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     {
         "id": 1,
+        "topicName": "Digitalisasi Dokumentasi Budaya",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -385,6 +386,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 2,
+        "topicName": "Integrasi Data Kebudayaan",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -402,6 +404,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 3,
+        "topicName": "Profesi Programmer Aplikasi",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -419,6 +422,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 4,
+        "topicName": "System Analyst Kebutuhan Sistem",
         "type": "mcq",
         "difficulty": "Medium",
         "points": 5,
@@ -436,6 +440,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 5,
+        "topicName": "Perlindungan Aset dan HKI Perusahaan",
         "type": "mcq",
         "difficulty": "Medium",
         "points": 5,
@@ -453,6 +458,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 6,
+        "topicName": "Network Engineer Konektivitas",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -470,6 +476,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 7,
+        "topicName": "Atribusi Foto Budaya",
         "type": "mcq",
         "difficulty": "Medium",
         "points": 5,
@@ -487,6 +494,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 8,
+        "topicName": "Data Analyst Pola Transaksi",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -504,6 +512,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 9,
+        "topicName": "Promosi Budaya Daerah Digital",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Medium",
@@ -526,6 +535,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 10,
+        "topicName": "Validasi Konten Tradisi",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Medium",
@@ -548,6 +558,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 11,
+        "topicName": "HKI Produk Smartphone",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Hard",
@@ -571,6 +582,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 12,
+        "topicName": "Kolaborasi Profesi Teknologi",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Medium",
@@ -593,6 +605,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 13,
+        "topicName": "Etika Menggunakan Karya Digital",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Medium",
@@ -615,6 +628,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 14,
+        "topicName": "Atribusi vs Lisensi",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Hard",
@@ -637,6 +651,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 15,
+        "topicName": "Manfaat Digitalisasi Budaya",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
@@ -651,6 +666,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 16,
+        "topicName": "Web Developer vs UI/UX Designer",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
@@ -665,6 +681,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 17,
+        "topicName": "Hak Cipta vs Merek Dagang",
         "type": "tf",
         "difficulty": "Medium",
         "points": 5,
@@ -679,6 +696,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 18,
+        "topicName": "Database Administrator",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
@@ -693,6 +711,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 19,
+        "topicName": "Etika Konten Budaya Digital",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
@@ -707,6 +726,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
     },
     {
         "id": 20,
+        "topicName": "Karya Bebas Akses dan Hak Cipta",
         "type": "tf",
         "difficulty": "Medium",
         "points": 5,
@@ -724,6 +744,7 @@ window.HKI_CULTURE_BUILTIN_QUESTIONS = [
 window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     {
         "id": 1,
+        "topicName": "Jejak Digital Video Sekolah",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -741,6 +762,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 2,
+        "topicName": "Verifikasi Pesan Berantai WhatsApp",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -758,6 +780,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 3,
+        "topicName": "Kata Sandi Tanggal Lahir",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -775,6 +798,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 4,
+        "topicName": "Izin Aplikasi Berlebihan",
         "type": "mcq",
         "difficulty": "Medium",
         "points": 5,
@@ -792,6 +816,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 5,
+        "topicName": "Password Manager",
         "type": "mcq",
         "difficulty": "Medium",
         "points": 5,
@@ -809,6 +834,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 6,
+        "topicName": "Social Engineering Petugas Palsu",
         "type": "mcq",
         "difficulty": "Easy",
         "points": 5,
@@ -826,6 +852,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 7,
+        "topicName": "Berbagi Akun Meski Ada 2FA",
         "type": "mcq",
         "difficulty": "Medium",
         "points": 5,
@@ -843,6 +870,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 8,
+        "topicName": "Login Perangkat Tidak Dikenal",
         "type": "mcq",
         "difficulty": "Medium",
         "points": 5,
@@ -860,6 +888,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 9,
+        "topicName": "Bentuk Konten Digital",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Medium",
@@ -883,6 +912,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 10,
+        "topicName": "Verifikasi Informasi Mengejutkan",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Medium",
@@ -906,6 +936,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 11,
+        "topicName": "Kategori Konten Media Sosial",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Medium",
@@ -928,6 +959,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 12,
+        "topicName": "Penguatan Keamanan Akun",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Medium",
@@ -950,6 +982,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 13,
+        "topicName": "Izin Akses Aplikasi Smartphone",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Hard",
@@ -973,6 +1006,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 14,
+        "topicName": "Memeriksa Aktivitas Akun",
         "type": "checkbox",
         "maxSelect": 5,
         "difficulty": "Hard",
@@ -996,6 +1030,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 15,
+        "topicName": "Jenis Konten Digital",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
@@ -1010,6 +1045,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 16,
+        "topicName": "Viralitas vs Kebenaran Konten",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
@@ -1024,6 +1060,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 17,
+        "topicName": "Risiko Kata Sandi yang Sama",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
@@ -1038,6 +1075,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 18,
+        "topicName": "Autentikasi Dua Langkah (2FA)",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
@@ -1052,6 +1090,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 19,
+        "topicName": "Privasi Digital vs Keamanan Digital",
         "type": "tf",
         "difficulty": "Medium",
         "points": 5,
@@ -1066,6 +1105,7 @@ window.ETIKA_PRIVASI_BUILTIN_QUESTIONS = [
     },
     {
         "id": 20,
+        "topicName": "Persetujuan Izin Aplikasi",
         "type": "tf",
         "difficulty": "Easy",
         "points": 5,
