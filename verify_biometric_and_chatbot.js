@@ -92,6 +92,11 @@ const context = vm.createContext({
     clearInterval: clearInterval
 });
 
+// Muat dependensi nyata seperti urutan script di index.html:
+// bank soal (default_questions + quiz_manager) lalu engine miskonsepsi (diagnostics)
+['js/default_questions.js', 'js/quiz_manager.js', 'js/diagnostics.js'].forEach(f => {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, f), 'utf8'), context);
+});
 vm.runInContext(chatbotJs, context);
 
 const handleChatbotQuery = context.window.handleChatbotQuery;
